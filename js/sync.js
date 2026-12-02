@@ -92,7 +92,7 @@ const DEVICE = (() => {
 
 /* ---------- Was geteilt wird ---------- */
 // Alles außer fertigen Runden, Tipp-Archiv und dem, was nur dieses Handy betrifft (z. B. gesehene Tipp-Auflösungen)
-export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "tipp", "lastDone", "jokers"];
+export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "tipp", "lastDone", "jokers", "evening"];
 export function sharedOf(comp) {
   const o = {};
   for (const k of SHARED) o[k] = comp[k] === undefined ? null : comp[k];

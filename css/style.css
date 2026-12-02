@@ -175,6 +175,21 @@ button { touch-action: manipulation; }
 }
 .cta:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gold), 0 2px 0 var(--night), 0 8px 16px var(--shade); }
 .cta:disabled { opacity: 0.45; }
+/* Schalter Saufen / Nur tippen */
+.mode-seg { display: flex; align-self: stretch; width: 100%; margin: 2px 0 10px; }
+.mode-seg button { flex: 1; height: 40px; font-size: 16px; }
+/* Nur tippen: Karte statt Rad */
+.stage-tipp { justify-content: center; gap: 10px; text-align: center; padding: 8px 4px; }
+.st-match { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: clamp(28px, 8vw, 40px); line-height: 1.05; text-transform: uppercase; }
+.st-sub { margin: 0; color: var(--chalk-2); font-size: 16px; }
+.st-qs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.st-qs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 8px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.st-qs .q { font-weight: 600; font-size: 15px; line-height: 1.25; }
+.st-qs .a { flex: none; font-family: var(--font-label); font-weight: 700; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--chalk-3); text-align: right; }
+.st-qs .a.is-set { color: var(--gold); }
+.st-qs .a small { display: block; font-family: var(--font-body); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--chalk-3); font-size: 12px; }
+.st-king { margin: 6px 0 0; color: var(--chalk-2); font-size: 15px; }
+.st-king b { color: var(--gold); }
 .cta-zone { position: relative; }
 /* Abbrechen in den ersten Sekunden eines Drehs (aus Versehen gedrückt); der Balken zeigt, wie lange es noch geht */
 .cta-cancel {

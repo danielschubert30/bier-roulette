@@ -63,6 +63,7 @@ export function newCompetition(name, fca, players) {
     presence: null,       // { day: "JJJJ-MM-TT", ids: [...] } – wer an diesem Abend da ist
     tipp: null,           // Tippspiel des Abends (siehe js/tipp.js)
     jokers: [],           // Joker für den Tippkönig je 5 Spiele (siehe js/tipp.js, jokerAwards)
+    evening: null,        // {day, mode: spin|tipp}: heute saufen oder nur tippen (von Hand gesetzt)
     tippArchive: [],      // frühere Tippspiele mit Tipps (für eine spätere Statistik)
     lastDone: null        // zuletzt entschiedenes Finale (damit andere Handys es live mitsehen)
   };
@@ -164,6 +165,8 @@ export function normComp(raw, fallbackName, fallbackFca) {
     c.presence = { day: raw.presence.day, ids: raw.presence.ids.filter((id) => ID.test(String(id))).map(String) };
   }
   c.tipp = normGame(raw.tipp);
+  const ev = raw.evening;
+  c.evening = ev && /^\d{4}-\d{2}-\d{2}$/.test(String(ev.day)) && (ev.mode === "spin" || ev.mode === "tipp") ? { day: String(ev.day), mode: ev.mode } : null;
   const jseen = new Set();
   c.jokers = (Array.isArray(raw.jokers) ? raw.jokers : []).map(normJoker).filter((j) => j && !jseen.has(j.id) && jseen.add(j.id)).slice(-100);
   c.tippArchive = (Array.isArray(raw.tippArchive) ? raw.tippArchive : []).map(normGame).filter(Boolean).slice(-60);

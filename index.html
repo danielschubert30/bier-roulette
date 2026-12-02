@@ -55,10 +55,14 @@
       <div class="round-head">
         <div class="round-line">
           <p class="round-title"><span id="roundNo">Runde 1</span><span class="round-state" id="roundState"></span></p>
-          <div class="round-actions">
+          <div class="round-actions" id="roundActions">
             <button type="button" class="round-icon" id="undoBtn" hidden aria-label="Letzte Ziehung zurücknehmen" title="Rückgängig"><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
             <button type="button" class="pill-btn" id="presenceBtn">Anwesenheit</button>
           </div>
+        </div>
+        <div class="seg mode-seg" id="modeSeg" role="group" aria-label="Heute" hidden>
+          <button type="button" id="modeSpin" aria-pressed="true">Saufen</button>
+          <button type="button" id="modeTipp" aria-pressed="false">Nur tippen</button>
         </div>
         <ul class="pot" id="pot" aria-label="Wer noch im Topf ist"></ul>
         <button type="button" class="tipp-bar" id="tippBar" hidden aria-haspopup="dialog">
@@ -76,6 +80,14 @@
       <div class="arena" id="arena">
         <div class="stage stage-wheel" id="stageWheel">
           <div class="wheel-box"><svg id="wheel" class="wheel" role="img" aria-label="Glücksrad"></svg></div>
+        </div>
+
+        <div class="stage stage-tipp" id="stageTipp" hidden>
+          <p class="kicker">Heute nur Tippspiel</p>
+          <h2 class="st-match" id="stMatch"></h2>
+          <p class="st-sub" id="stSub"></p>
+          <ul class="st-qs" id="stQs"></ul>
+          <p class="st-king" id="stKing"></p>
         </div>
 
         <div class="stage stage-final" id="stageFinal" hidden>

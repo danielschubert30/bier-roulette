@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline-fähig (schlechtes Netz im Stadion).
 // Bei jeder Veröffentlichung VERSION hochzählen, damit Handys die neue Fassung laden.
-const VERSION = "v1.9.0";
+const VERSION = "v1.10.0";
 const CACHE = "bier-roulette-" + VERSION;
 const SHELL = [
   "./",
