@@ -1,7 +1,7 @@
 // Zusammenführen zweier Handy-Stände (merge3 und keepTips in js/sync.js). Start im Projektordner: node tests/abgleich.mjs
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.location = { href: "http://x/" };
-const { merge3, keepTips, unionGame, stable } = await import("../js/sync.js");
+const { merge3, keepTips, unionGame, freshen, stable } = await import("../js/sync.js");
 let fails = 0;
 const t = (name, got, want) => { const ok = stable(got) === stable(want); if (!ok) fails++; console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : "\n  got  " + stable(got) + "\n  want " + stable(want))); };
 const P = (id, name) => ({ id, name, color: "#c8102e", active: true, guest: false });
@@ -58,4 +58,25 @@ const ga = game("2026-11-22", { p1: tip("fca", 1), p2: tip("opp", 2) }, { first:
 const gb = game("2026-11-22", { p2: tip("opp", 2), p3: tip("fca", 3) }, { first: { v: "fca", at: 6, src: "live" }, half: { v: "yes", at: 9, src: "manual" } });
 const u = unionGame(ga, gb);
 t("Archiv vereint: alle Tipps und Ergebnisse", [Object.keys(u.tips).sort(), Object.keys(u.results).sort()], [["p1", "p2", "p3"], ["first", "half"]]);
+// Veralteter eigener Stand ist kein Rückgängig (1.9.0, Schaufis Ziehung vom 22.11.)
+{
+  const pk = (id, at) => ({ id, at, absent: false, beers: 6, debtId: null });
+  const b9 = clone(base); b9.round.picks = [pk("p7", 1), pk("p2", 2), pk("p5", 3)];
+  const stale = clone(b9); stale.round.picks = stale.round.picks.slice(0, 2);
+  let r9 = clone(b9); r9.tipp.tips.p1 = tip("fca", 9);
+  m = merge3(b9, stale, r9);
+  t("Alter Stand ohne Schaufi + neuer Tipp dort: Schaufi bleibt gezogen", [m.conflict, m.value.round.picks.map((x) => x.id), !!m.value.tipp.tips.p1], [false, ["p7", "p2", "p5"], true]);
+  t("Server unverändert: alter Stand wird aufgefrischt", freshen(b9, stale).round.picks.length, 3);
+  const undo = clone(b9); undo.round.picks.pop(); undo.round.undos = 1;
+  m = merge3(b9, undo, r9);
+  t("Echtes Rückgängig (Zähler) bleibt ein Rückgängig", [m.conflict, m.value.round.picks.map((x) => x.id)], [false, ["p7", "p2"]]);
+  const again = clone(b9); again.round.picks[2] = pk("p5", 99);   // wieder eingetragen, andere Zeit
+  m = merge3(b9, stale, again);
+  t("Wieder eingetragene Ziehung überlebt ein Handy mit altem Stand", [m.conflict, m.value.round.picks.map((x) => x.at)], [false, [1, 2, 99]]);
+  const bf = clone(b9); bf.round.final = { a: "p1", b: "p6", shots: [{ by: "p1", goal: true }, { by: "p6", goal: false }], winner: null };
+  const sf = clone(bf); sf.round.final = { ...bf.round.final, shots: bf.round.final.shots.slice(0, 1) };
+  t("Elfmeter: fehlende Schüsse im alten Stand kommen zurück", freshen(bf, sf).round.final.shots.length, 2);
+  const bd = clone(b9); bd.lastDone = { id: "r1", winner: "p1" }; bd.round = { id: "r2", pot: b9.round.pot, picks: [], final: null };
+  t("Runde dort schon entschieden, hier noch offen: entschieden gilt", freshen(bd, clone(b9)).round.id, "r2");
+}
 console.log(fails ? `${fails} FEHLER` : "Alle Prüfungen bestanden");

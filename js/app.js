@@ -6,7 +6,7 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.8.0";
+const APP_VERSION = "1.9.0";
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,7 @@ const els = {
   wheel: $("wheel"), goal: $("goal"), goalBox: $("goalBox"), score: $("score"), finalCall: $("finalCall"), finalDecide: $("finalDecide"),
   champName: $("champName"), champMeta: $("champMeta"), champQuip: $("champQuip"), champOrder: $("champOrder"),
   ticker: $("ticker"), tickerLabel: $("tickerLabel"), tickerText: $("tickerText"),
-  ctaZone: $("ctaZone"), cta: $("cta"),
+  ctaZone: $("ctaZone"), cta: $("cta"), cancelSpin: $("cancelSpin"),
   sheet: $("sheet"), sheetBackdrop: $("sheetBackdrop"), sheetLabel: $("sheetLabel"), sheetName: $("sheetName"),
   sheetMeta: $("sheetMeta"), sheetQuip: $("sheetQuip"), sheetUndo: $("sheetUndo"), sheetNext: $("sheetNext"),
   presenceSheet: $("presenceSheet"), presenceList: $("presenceList"), presenceNote: $("presenceNote"),
@@ -527,11 +527,50 @@ function finishChamp() {
   renderAll(true);
 }
 
+// Abbrechen: nur in den ersten Sekunden, solange noch niemand sieht, wo das Rad hält (sonst könnte der Gezogene neu würfeln)
+const CANCEL_MS = 2200;
+function showCancel(on) {
+  els.cancelSpin.hidden = !on;
+  els.cta.hidden = on;
+}
+function cancelSpin() {
+  if (!ui.spinning || !ui.cancelOpen) return;
+  ui.cancelled = true;
+  ui.cancelOpen = false;
+  showCancel(false);
+  wheel.stop();
+}
+// Den eben gedrehten Dreh wieder herausnehmen (Abbrechen)
+function dropPick(rec) {
+  const r = state.round;
+  const i = r ? r.picks.indexOf(rec) : -1;
+  if (i < 0 || i !== r.picks.length - 1) return false;
+  r.picks.pop();
+  r.undos = (r.undos || 0) + 1;
+  if (rec.debtId) state.debts = state.debts.filter((d) => d.id !== rec.debtId);
+  persist();
+  return true;
+}
 async function spin() {
   if (!els.revealSheet.hidden || !els.tippSheet.hidden || ui.remoteBusy || ui.spinning) return;
   const r = state.round;
   syncWheel(false);
   ui.spinning = true;
+  ui.cancelled = false;
+  ui.cancelOpen = true;
+  els.cancelSpin.style.setProperty("--cancel-ms", CANCEL_MS + "ms");
+  showCancel(true);
+  const cancelTimer = setTimeout(() => { ui.cancelOpen = false; showCancel(false); }, CANCEL_MS);
+  const aborted = (rec) => {
+    clearTimeout(cancelTimer);
+    showCancel(false);
+    ui.spinning = false;
+    ui.hidePick = null;
+    if (rec) dropPick(rec);
+    toast("Dreh abgebrochen.");
+    renderAll(true);
+    drainRemote();
+  };
   const line = tempoLine();
   // Ergebnis zuerst festlegen und (in der Gruppe) hochladen; so dreht nie jemand gleichzeitig mit
   const idx = weightedIndex(wheel.weights, rand());   // Chance = Feldgröße (Tippspiel), sonst für alle gleich
@@ -547,6 +586,8 @@ async function spin() {
     setTicker("Moment", "Das Rad wird für alle angeworfen …");
     const res = await SYNC.commitNow(state.id, 5000);
     if (res === "conflict") {
+      clearTimeout(cancelTimer);
+      showCancel(false);
       ui.spinning = false;
       ui.hidePick = null;
       toast("Ein anderes Handy hat gerade gedreht.");
@@ -556,6 +597,7 @@ async function spin() {
     }
     // ohne Netz: Der Dreh zählt hier und wird nachgetragen, sobald wieder Netz da ist
   }
+  if (ui.cancelled) { aborted(rec); return; }
   setTicker(line.label, line.text);
   const swap = reduceMotion ? null : setTimeout(() => {
     if (!ui.spinning) return;
@@ -571,6 +613,9 @@ async function spin() {
     reduceMotion
   });
   clearTimeout(swap);
+  if (landed === -1 || ui.cancelled) { aborted(rec); return; }
+  clearTimeout(cancelTimer);
+  showCancel(false);
   if (landed !== idx) console.warn("Rad: Zeiger und Ergebnis weichen ab", landed, idx);
   ui.spinning = false;
   ui.hidePick = null;
@@ -703,6 +748,7 @@ function undoLast() {
   const r = state.round;
   if (r.final) { r.final = null; ui.finalLine = null; }
   const k = r.picks.pop();
+  r.undos = (r.undos || 0) + 1;   // bewusst zurückgenommen (für den Abgleich, siehe freshen in js/sync.js)
   if (k.debtId) state.debts = state.debts.filter((d) => d.id !== k.debtId);
   persist();
   closeSheet();
@@ -2155,6 +2201,7 @@ function useJoker() {
   if (!k || k.id !== pid || k.absent || !j || ui.spinning || ui.remoteBusy) { toast("Der Joker geht hier nicht mehr."); return; }
   if (r.final) { r.final = null; ui.finalLine = null; }
   r.picks.pop();
+  r.undos = (r.undos || 0) + 1;
   j.usedAt = Date.now();
   j.roundId = r.id;
   persist();
@@ -2782,6 +2829,7 @@ function assignShared(c, shared) {
   if (c.tipp) c.tipp.seen = seen;
 }
 // Was ist auf dem anderen Handy passiert? Ein neuer Dreh, ein neuer Schuss oder ein neuer Champion.
+const PICK_FRESH = 3 * 60000;
 function remoteEvents(old, neu) {
   const ev = {};
   const or = old.round, nr = neu.round;
@@ -2792,6 +2840,9 @@ function remoteEvents(old, neu) {
     const oldLast = or && or.id === nr.id && or.picks.length ? or.picks[or.picks.length - 1] : null;
     if (nr.picks.length === prev + 1) ev.pick = last;
     else if (oldLast && !or.final && nr.picks.length === or.picks.length && oldLast.at !== last.at) ev.pick = last;   // Joker und gleich neu gedreht
+    // Nur frische Drehs vorspielen. Eine alte, nachgetragene Ziehung (z. B. von Hand ergänzt, 02.12.2026) sah sonst aus wie
+    // ein neuer Dreh, und jemand hat ihn prompt zurückgenommen.
+    if (ev.pick && Math.abs(Date.now() - ev.pick.at) > PICK_FRESH) delete ev.pick;
   }
   // Neuer Schuss: im laufenden oder nachgeholten Finale ein Schuss mehr (auch der erste, wenn das Finale gerade erst begann)
   const finals = (st) => [st.round, ...(st.pending || [])].filter((r) => r && r.final);
@@ -2868,6 +2919,12 @@ async function applyRemote({ c, shared, info }) {
   if (usedNow.length) {
     if (ui.sheetFor && usedNow.some((j) => j.playerId === ui.sheetFor)) { closeSheet(); wheel.highlight(null); }
     toast(`Joker! ${usedNow[0].name} bleibt im Topf. Das Rad dreht neu.`);
+  } else if (ui.sheetFor && !ev.pick && state.round && shared.round && shared.round.id === state.round.id
+    && !shared.round.picks.some((k) => k.id === ui.sheetFor)) {
+    // auf einem anderen Handy abgebrochen oder zurückgenommen
+    closeSheet();
+    wheel.highlight(null);
+    toast("Der Dreh wurde zurückgenommen.");
   }
   const watching = ui.tab === "game" && document.visibilityState === "visible" && !otherSheetOpen();
   if (ev.pick && watching) {
@@ -3201,6 +3258,7 @@ els.presenceOk.addEventListener("click", () => closePresence(true));
 els.presenceCancel.addEventListener("click", () => closePresence(false));
 els.sheetNext.addEventListener("click", sheetNext);
 els.sheetJoker.addEventListener("click", useJoker);
+els.cancelSpin.addEventListener("click", cancelSpin);
 els.sheetUndo.addEventListener("click", () => requireAdmin("Rückgängig", undoLast));
 function closeTopSheet() {
   if (!els.pinSheet.hidden) closePin();
@@ -3346,7 +3404,10 @@ if (document.fonts && document.fonts.ready) {
 
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   const hadSw = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    // Bleibt die App lange offen, beim Zurückkehren nach einer neuen Fassung schauen
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch(() => {});
   // Neue Fassung ist da: einmal neu laden, sobald gerade nichts läuft. Sonst sieht ein Handy sie erst beim übernächsten Öffnen,
   // und alte und neue Fassung spielen länger nebeneinander.
   let reloading = false;

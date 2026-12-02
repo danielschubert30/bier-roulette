@@ -120,7 +120,28 @@ const ATOMIC = new Set(["round.picks", "round.final", "pending", "presence", "la
 // Listen mit eindeutiger id: Einträge werden einzeln zusammengeführt
 const BYID = new Set(["players", "debts", "round.pot", "jokers"]);
 
+// Veralteter eigener Stand: Fehlen hier Ziehungen oder Schüsse, die im Ausgangsstand schon waren, ohne dass hier etwas
+// zurückgenommen wurde (Rückgängig und Joker zählen round.undos hoch), dann ist der eigene Stand nur alt und kein Rückgängig.
+// Sonst würde er beim Hochladen die Ziehungen der anderen löschen (02.12.2026: Schaufis Ziehung vom 22.11. war weg).
+// Gleiches, wenn hier noch eine Runde läuft, die im Ausgangsstand schon entschieden war (lastDone).
+const isPrefix = (a, b) => a.length < b.length && a.every((x, i) => eq(x, b[i]));
+export function freshen(base, local) {
+  const b = isObj(base) ? base.round : null, l = isObj(local) ? local.round : null;
+  if (!isObj(l) || !isObj(base)) return local;
+  if (isObj(base.lastDone) && base.lastDone.id === l.id && (!isObj(b) || b.id !== l.id)) {
+    return { ...local, round: base.round, lastDone: base.lastDone, pending: base.pending };
+  }
+  if (!isObj(b) || b.id !== l.id || (l.undos || 0) > (b.undos || 0)) return local;
+  const bp = Array.isArray(b.picks) ? b.picks : [], lp = Array.isArray(l.picks) ? l.picks : [];
+  if (isPrefix(lp, bp)) return { ...local, round: { ...l, picks: bp, final: l.final || b.final } };
+  const bs = isObj(b.final) && Array.isArray(b.final.shots) ? b.final.shots : null;
+  const ls = isObj(l.final) && Array.isArray(l.final.shots) ? l.final.shots : null;
+  if (bs && ls && b.final.a === l.final.a && b.final.b === l.final.b && isPrefix(ls, bs)) return { ...local, round: { ...l, final: b.final } };
+  if (bs && !isObj(l.final) && eq(lp, bp)) return { ...local, round: { ...l, final: b.final } };
+  return local;
+}
 export function merge3(base, local, remote) {
+  local = freshen(base, local);
   const st = { conflict: false, paths: [] };
   const value = mergeAt("", base, local, remote, st);
   return { value, conflict: st.conflict, paths: st.paths };
@@ -551,6 +572,11 @@ async function doFlush(cid) {
         if (m.conflict) throw Object.assign(new Error("conflict"), { conflict: true, d, remote });
         merged = m.value;
         payload = stable(merged);
+      } else if (baseS) {
+        // Server unverändert: trotzdem prüfen, ob der eigene Stand nur veraltet ist (freshen)
+        const fixed = freshen(JSON.parse(baseS), JSON.parse(localS));
+        const fixedS = stable(fixed);
+        if (fixedS !== localS) { merged = fixed; payload = fixedS; }
       }
       const wid = uid("w");
       myWids.add(wid);

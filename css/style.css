@@ -175,6 +175,18 @@ button { touch-action: manipulation; }
 }
 .cta:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--gold), 0 2px 0 var(--night), 0 8px 16px var(--shade); }
 .cta:disabled { opacity: 0.45; }
+.cta-zone { position: relative; }
+/* Abbrechen in den ersten Sekunden eines Drehs (aus Versehen gedrückt); der Balken zeigt, wie lange es noch geht */
+.cta-cancel {
+  position: relative; overflow: hidden; width: 100%; height: 68px; border-radius: 18px; cursor: pointer;
+  font-family: var(--font-display); font-weight: 900; font-size: 30px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--chalk); background: var(--surface-2); border: 2px solid var(--chalk-3);
+}
+.cta-cancel::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--gold);
+  transform-origin: left; animation: cancel-run var(--cancel-ms, 2200ms) linear forwards;
+}
+@keyframes cancel-run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .cta.is-gold { background: var(--gold); color: var(--night); box-shadow: 0 5px 0 var(--night), 0 14px 26px var(--shade); }
 
 /* Finale */

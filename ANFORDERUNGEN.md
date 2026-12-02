@@ -61,6 +61,8 @@ Legende: `[x]` umgesetzt · `[ ]` offen
 - [x] **D7 Gleichzeitig und Funkloch:** Drehen zwei gleichzeitig, zählt der Schnellere; der andere bekommt „Ein anderes Handy hat gerade gedreht“ und sieht dessen Dreh. Ohne Netz wird weitergespielt und nachgetragen. War inzwischen ein anderes Handy schneller, gilt dessen Stand (mit Meldung). Tipps, Anwesenheit und Kader-Änderungen von mehreren Handys laufen zusammen.
 - [x] **D8 Admin-PIN für die ganze Gruppe:** Die PIN gilt auf allen Handys der Gruppe (bleibt ein Schutz vor Versehen und Schabernack, kein Tresor).
 - [x] **D9 Verbindungsanzeige:** Punkt neben dem Namen oben links: grün aktuell, gelb wird hochgeladen, rot offline.
+- [x] **D12 Abbrechen beim Drehen** (Wunsch 02.12.2026, falls jemand aus Versehen „Saufen?“ drückt): In den ersten gut 2 Sekunden steht statt „Saufen?“ ein Knopf „Abbrechen“ mit ablaufendem Balken. Danach nicht mehr, sonst könnte der Gezogene neu würfeln, sobald er sieht, wo das Rad hält.
+- [x] **D13 Alter Stand löscht nichts mehr** (1.9.0): Am 02.12.2026 hat ein Handy mit veraltetem Stand Schaufis Ziehung vom 22.11. gelöscht; nach dem Nachtragen hat jemand die plötzlich angezeigte Schaufi-Ziehung zurückgenommen. Jetzt wird ein alter Stand erkannt (Rückgängig, Joker und Abbrechen werden gezählt), und alte, nachgetragene Ziehungen werden nicht mehr als neuer Dreh vorgespielt.
 - [x] **D11 Updates sofort:** Ist eine neue Fassung da, lädt die App einmal neu, sobald gerade nichts läuft (1.8.0). Schließt man die App mitten im Nachdrehen eines fremden Drehs, geht nach dem Neustart nichts verloren.
 - [x] **D10 Verlassen:** „Verlassen“ holt den eigenen Stand dieses Handys zurück; Beitreten auch per eingefügtem Link (z. B. für die App auf dem iPhone-Home-Bildschirm).
 

@@ -114,7 +114,8 @@ export function normRound(r) {
       debtId: ID.test(String(f.debtId || "")) ? String(f.debtId) : null
     };
   }
-  return { id: String(r.id), startedAt: Number(r.startedAt) || Date.now(), pot, picks, final };
+  const undos = Math.max(0, Math.floor(Number(r.undos) || 0));   // Zähler für bewusstes Zurücknehmen (Rückgängig, Joker)
+  return { id: String(r.id), startedAt: Number(r.startedAt) || Date.now(), pot, picks, final, ...(undos ? { undos } : {}) };
 }
 
 function normJoker(j) {

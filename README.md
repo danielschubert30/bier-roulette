@@ -49,7 +49,9 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Der Punkt oben neben dem Namen zeigt die Verbindung: grün aktuell, gelb wird hochgeladen, rot offline. Ohne Netz wird weitergespielt und später nachgetragen.
 - „Verlassen“ holt den eigenen Stand dieses Handys zurück.
 
-## Rückgängig
+## Rückgängig und Abbrechen
+
+- Aus Versehen „Saufen?“ gedrückt: In den ersten zwei Sekunden steht dort „Abbrechen“. Antippen, dann zählt der Dreh nicht.
 
 - Der runde Pfeil oben neben „x/7 da“ nimmt die letzte Ziehung zurück, auch wenn schon jemand auf „Weiter“ getippt hat. Mehrmals tippen geht mehrere Ziehungen zurück.
 - Mit Admin-PIN reicht eine Eingabe, danach ist es eine Minute frei.

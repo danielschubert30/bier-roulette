@@ -254,10 +254,15 @@ export function createWheel(svg, { logoHref }) {
     if (firstLabel) rotor.insertBefore(path, firstLabel);
   }
 
+  // Abbrechen (Knopf in den ersten Sekunden): Das Rad bleibt stehen, spinTo liefert -1
+  let abortSpin = false;
+  function stop() { abortSpin = true; }
+
   // Dreht so, dass Segment `idx` unter dem Zeiger landet. Gibt den Index zurück,
   // der nach dem Stillstand wirklich unter dem Zeiger steht.
   function spinTo(idx, { rnd, duration, turns, onTick, reduceMotion }) {
     stopMorph();
+    abortSpin = false;
     const n = players.length;
     const ws = weights.slice();
     const from = rotation;
@@ -268,6 +273,14 @@ export function createWheel(svg, { logoHref }) {
       let last = indexAtPointer(from, n, ws);
       const t0 = performance.now();
       const frame = (now) => {
+        if (abortSpin) {
+          abortSpin = false;
+          rotation = ((rotation % 360) + 360) % 360;
+          apply();
+          svg.classList.remove("is-spinning");
+          resolve(-1);
+          return;
+        }
         const t = Math.min(1, (now - t0) / duration);
         const e = 1 - Math.pow(1 - t, 4);
         rotation = from + (target - from) * e;
@@ -301,7 +314,7 @@ export function createWheel(svg, { logoHref }) {
   }
 
   return {
-    draw, spinTo, highlight, celebrate, stopMorph,
+    draw, spinTo, stop, highlight, celebrate, stopMorph,
     get players() { return players; },
     get weights() { return weights.slice(); }
   };
