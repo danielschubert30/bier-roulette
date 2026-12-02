@@ -101,8 +101,12 @@ with sync_playwright() as p:
         for _ in range(6):
             pg.wait_for_timeout(1800)
             if vis(pg, "#sheet"): pg.click("#sheetNext"); continue
-            if pg.locator("#cta:not([disabled])").count() or not vis(pg, "#cta"): return
+            if (pg.locator("#cta:not([disabled])").count() or not vis(pg, "#cta")) and not vis(pg, "#sheet"):
+                pg.wait_for_timeout(1500)
+                if not vis(pg, "#sheet"): return
     def spin(pg):
+        settle(pg)
+        if vis(pg, "#sheet"): close_sheet(pg); settle(pg)
         pg.wait_for_selector("#cta:not([disabled])", timeout=20000)
         pg.click("#cta"); pg.wait_for_timeout(300)
         if vis(pg, "#presenceSheet"): pg.click("#presenceOk"); pg.wait_for_timeout(300)

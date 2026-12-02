@@ -58,11 +58,8 @@
           <div class="round-actions" id="roundActions">
             <button type="button" class="round-icon" id="undoBtn" hidden aria-label="Letzte Ziehung zurücknehmen" title="Rückgängig"><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
             <button type="button" class="pill-btn" id="presenceBtn">Anwesenheit</button>
+            <button type="button" class="pill-btn" id="wheelOnBtn" hidden>Mit Rad</button>
           </div>
-        </div>
-        <div class="seg mode-seg" id="modeSeg" role="group" aria-label="Heute" hidden>
-          <button type="button" id="modeSpin" aria-pressed="true">Saufen</button>
-          <button type="button" id="modeTipp" aria-pressed="false">Nur tippen</button>
         </div>
         <ul class="pot" id="pot" aria-label="Wer noch im Topf ist"></ul>
         <button type="button" class="tipp-bar" id="tippBar" hidden aria-haspopup="dialog">
@@ -108,7 +105,7 @@
         </div>
       </div>
 
-      <div class="ticker" id="ticker" aria-live="polite">
+      <div class="ticker" id="ticker" aria-live="polite" hidden>
         <span class="ticker-label" id="tickerLabel"></span>
         <p class="ticker-text" id="tickerText"></p>
       </div>
@@ -244,6 +241,10 @@
 <section class="sheet sheet-plain" id="presenceSheet" hidden role="dialog" aria-modal="true" aria-labelledby="presenceTitle">
   <span class="sheet-label">Anwesenheit</span>
   <h2 class="presence-title" id="presenceTitle">Wer ist heute da?</h2>
+  <div class="seg mode-seg" id="modeSeg" role="group" aria-label="Heute">
+    <button type="button" id="modeSpin" aria-pressed="true">Mit Rad</button>
+    <button type="button" id="modeTipp" aria-pressed="false">Nur tippen</button>
+  </div>
   <ul class="presence-list" id="presenceList"></ul>
   <form class="add presence-add" id="guestForm" autocomplete="off">
     <label class="sr" for="guestInput">Name des Gastes</label>

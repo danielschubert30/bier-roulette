@@ -26,7 +26,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 
 - Bei FCA-Spieltagen steht unter den Namen die Leiste „Tippspiel“. Vor dem Anpfiff tippt jeder verdeckt drei Fragen: Wer trifft zuerst? Fällt ein Tor bis zur 30. Minute? Führt der FCA zur Halbzeit? Dann Handy weitergeben.
 - Wer heute nicht im Stadion ist, tippt mit dem Link von zu Hause mit.
-- Oben im Spiel steht der Schalter „Saufen / Nur tippen“. Bei Auswärtsspielen steht er von selbst auf „Nur tippen“: kein Rad, nur das Tippspiel. Wer doch dreht, schiebt ihn auf „Saufen“.
+- Bei Auswärtsspielen zeigt die App von selbst nur das Tippspiel, ohne Rad. Wer doch drehen will, tippt oben auf „Mit Rad“. Umgekehrt geht es im Fenster „Wer ist da?“ mit „Nur tippen“.
 - Steht an einem Tipp „nicht gesendet“, hatte das Handy kein Netz. App offen lassen, er geht automatisch raus.
 - Jede richtige Antwort macht dein Feld auf dem Rad 20 % kleiner, jede falsche 20 % größer. Kleineres Feld heißt: seltener Bier holen. Gilt den ganzen Abend.
 - Wer in der Runde schon raus ist, bekommt beim Anpfiff einen Paten zugelost, der noch im Rad ist. Jede richtige Antwort macht das Feld des Paten 20 % kleiner.

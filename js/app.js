@@ -6,7 +6,7 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.10.0";
+const APP_VERSION = "1.10.1";
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
@@ -20,7 +20,7 @@ const els = {
   champName: $("champName"), champMeta: $("champMeta"), champQuip: $("champQuip"), champOrder: $("champOrder"),
   ticker: $("ticker"), tickerLabel: $("tickerLabel"), tickerText: $("tickerText"),
   ctaZone: $("ctaZone"), cta: $("cta"), cancelSpin: $("cancelSpin"),
-  modeSeg: $("modeSeg"), modeSpin: $("modeSpin"), modeTipp: $("modeTipp"), roundActions: $("roundActions"),
+  modeSeg: $("modeSeg"), modeSpin: $("modeSpin"), modeTipp: $("modeTipp"), roundActions: $("roundActions"), wheelOnBtn: $("wheelOnBtn"),
   stageTipp: $("stageTipp"), stMatch: $("stMatch"), stSub: $("stSub"), stQs: $("stQs"), stKing: $("stKing"),
   sheet: $("sheet"), sheetBackdrop: $("sheetBackdrop"), sheetLabel: $("sheetLabel"), sheetName: $("sheetName"),
   sheetMeta: $("sheetMeta"), sheetQuip: $("sheetQuip"), sheetUndo: $("sheetUndo"), sheetNext: $("sheetNext"),
@@ -1027,7 +1027,7 @@ function renderChrome() {
     }
   }
 
-  els.pot.classList.toggle("is-dense", els.pot.children.length > 8 || (els.pot.children.length > 4 && !!els.pot.querySelector(".tmarks")));
+  els.pot.classList.toggle("is-dense", els.pot.children.length > 5 || !!els.pot.querySelector(".tmarks"));
   els.undoBtn.hidden = !((mode === "spin" || mode === "final") && canUndo() && !ui.sheetFor);
   const busy = ui.spinning || ui.shooting || !!ui.sheetFor;
   els.presenceBtn.disabled = busy;
@@ -1045,7 +1045,7 @@ function renderChrome() {
   } else {
     els.cta.textContent = "Saufen?";
     els.cta.classList.remove("is-gold");
-    els.cta.disabled = ui.spinning || (mode === "idle" && activePlayers().length < 2);
+    els.cta.disabled = ui.spinning;
   }
 
   const c = champion();
@@ -1201,8 +1201,8 @@ function renderGame(animate) {
   if (tippOnly()) { renderTippOnly(); maybeReveal(); return; }
   els.stageTipp.hidden = true;
   els.pot.hidden = false;
-  els.ticker.hidden = false;
-  els.roundActions.hidden = false;
+  els.wheelOnBtn.hidden = true;
+  els.presenceBtn.hidden = false;
   let mode = viewMode();
   if (mode === "spin" && finalDue(state.round) && !ui.sheetFor && !ui.spinning && !ui.remoteBusy) {
     startFinal();
@@ -1227,7 +1227,7 @@ function renderGame(animate) {
 }
 
 function renderModeSeg() {
-  els.modeSeg.hidden = !state.fca;
+  els.modeSeg.hidden = !state.fca || !tipGame();
   const m = eveningMode();
   els.modeSpin.setAttribute("aria-pressed", String(m === "spin"));
   els.modeTipp.setAttribute("aria-pressed", String(m === "tipp"));
@@ -1245,8 +1245,10 @@ function renderTippOnly() {
   els.pot.hidden = true;
   els.tippBar.hidden = true;
   els.notices.replaceChildren();
-  els.ticker.hidden = true;
-  els.roundActions.hidden = true;
+  els.undoBtn.hidden = true;
+  els.presenceBtn.hidden = true;
+  els.wheelOnBtn.hidden = !state.fca;
+  els.wheelOnBtn.disabled = busyNow();
   els.roundNo.textContent = "Tippspiel";
   els.roundState.textContent = "ohne Rad";
   renderModeSeg();
@@ -1298,6 +1300,7 @@ function renderTippOnly() {
 function openPresence(cb) {
   if (ui.spinning || ui.shooting || ui.sheetFor) return;
   ui.presenceCb = cb || null;
+  renderModeSeg();
   els.presenceList.replaceChildren();
   els.presenceList.append(h("li", "presence-head", "Stammspieler"));
   for (const p of activePlayers()) els.presenceList.append(presenceRow(p, presenceSet() ? isPresent(p.id) : true));
@@ -2391,7 +2394,7 @@ function renderTipBar() {
   if (unsent) {
     sub = unsent === 1 ? "1 Tipp noch nicht gesendet" : `${unsent} Tipps noch nicht gesendet`;
   } else if (!locked) {
-    sub = n ? `${n} von ${Math.max(n, tipPeople(g).length)} haben getippt` : "Vor dem Anpfiff tippen";
+    sub = n ? `${n} von ${Math.max(n, tipPeople(g).length)} getippt` : "Vor dem Anpfiff tippen";
   } else {
     const done = TP.QUESTIONS.filter((q) => g.results[q.id]).length;
     sub = done === 3 ? "Alles entschieden" : `${done} von 3 entschieden`;
@@ -3375,8 +3378,9 @@ els.presenceCancel.addEventListener("click", () => closePresence(false));
 els.sheetNext.addEventListener("click", sheetNext);
 els.sheetJoker.addEventListener("click", useJoker);
 els.cancelSpin.addEventListener("click", cancelSpin);
-els.modeSpin.addEventListener("click", () => setEvening("spin"));
-els.modeTipp.addEventListener("click", () => setEvening("tipp"));
+els.modeSpin.addEventListener("click", () => { setEvening("spin"); renderModeSeg(); });
+els.modeTipp.addEventListener("click", () => { closePresence(false); setEvening("tipp"); });
+els.wheelOnBtn.addEventListener("click", () => setEvening("spin"));
 els.sheetUndo.addEventListener("click", () => requireAdmin("Rückgängig", undoLast));
 function closeTopSheet() {
   if (!els.pinSheet.hidden) closePin();
