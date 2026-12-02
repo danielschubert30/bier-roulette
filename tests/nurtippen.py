@@ -98,17 +98,22 @@ with sync_playwright() as p:
     seenB = []; close_reveals(B, seenB)
 
     def server(code): return srv.comp(code)[0]
-    def tippview(pg): return vis(pg, "#stageTipp") and not vis(pg, "#wheel") and not vis(pg, "#pot") and txt(pg, "#cta") in ("Tippen", "Tippstand")
+    def tippview(pg): return vis(pg, "#stageTipp") and not vis(pg, "#wheel") and not vis(pg, "#pot") and not vis(pg, "#cta")
     # 1) Auswärtsspiel: von selbst „Nur tippen“ auf beiden Handys, keine Paten
     A.screenshot(path=f"{OUT}/n-1-nurtippen.png")
-    check("A: Auswärtsspiel zeigt „Nur tippen“ statt Rad", tippview(A) and A.get_attribute("#modeTipp", "aria-pressed") == "true", txt(A, "#cta"))
+    check("A: Auswärtsspiel zeigt „Nur tippen“ statt Rad, ohne großen Knopf", tippview(A) and A.get_attribute("#modeTipp", "aria-pressed") == "true", txt(A, "#stSub"))
     check("B genauso", tippview(B))
     check("Karte zeigt Spiel und Stand", "Bremen" in txt(A, "#stMatch") and "Tipps sind zu" in txt(A, "#stSub") and "3 von" in txt(A, "#stSub"), txt(A, "#stMatch") + " | " + txt(A, "#stSub"))
     check("Keine Paten ohne Rad", server(code)["tipp"].get("patron") in ({}, None) and "Pate zugelost" not in seenB, str(server(code)["tipp"].get("patron")))
-    # 2) Tippstand per Knopf unten, Tabelle mit „Richtig“ statt Feld
-    A.click("#cta"); A.wait_for_timeout(400)
-    head = A.locator(".tipp-table .tt-head").inner_text().replace("\n", " ")
-    check("Knopf öffnet den Tippstand, Spalte „Richtig“ statt „Feld“", vis(A, "#tippSheet") and "RICHTIG" in head.upper() and "FELD" not in head.upper(), head)
+    # 2) Nach Anpfiff: Tabelle direkt auf der Karte, Spalte „Richtig“ statt „Feld“
+    head = A.locator("#stTable .tipp-table .tt-head").inner_text().replace("\n", " ") if A.locator("#stTable .tipp-table").count() else ""
+    tab = A.locator("#stTable .tipp-table").inner_text().replace("\n", " ") if A.locator("#stTable .tipp-table").count() else ""
+    check("Karte zeigt die Tipp-Tabelle mit „Richtig“", "RICHTIG" in head.upper() and "FELD" not in head.upper() and all(n in tab for n in ("Betzmeister", "Emilio", "Schubi")) and "Cousin" not in tab, tab)
+    A.locator("#stTable .st-more").click(); A.wait_for_timeout(400)
+    note = txt(A, "#tippNote")
+    check("„Tippstand öffnen“: Live-Ticker läuft, keine Knöpfe zum Eintragen", vis(A, "#tippSheet") and A.locator(".tres-opts").count() == 0
+          and A.locator(".tres-note", has_text="automatisch").count() == 3 and "automatisch" in note, note)
+    A.screenshot(path=f"{OUT}/n-1b-tippstand.png")
     A.click("#tippActions .sheet-next"); A.wait_for_timeout(300)
     # 3) Tor: Auflösung ohne Prozente
     FEED.update(goals=[(1, 0, 8)], end=[1, 0])
@@ -121,7 +126,7 @@ with sync_playwright() as p:
     st = A.locator("#stQs").inner_text().replace("\n", " ")
     check("Karte zeigt die Auflösung", "FCA" in st and "von 3 richtig" in st, st)
     # 4) Umschalten auf „Saufen“: Rad zurück auf beiden Handys, jetzt werden Paten gelost
-    check("Oben nur ein kleiner Knopf „Mit Rad“", vis(A, "#wheelOnBtn") and not vis(A, "#modeSeg"))
+    check("Oben nur ein kleiner Knopf „Mit Saufen“", vis(A, "#wheelOnBtn") and not vis(A, "#modeSeg"))
     A.click("#wheelOnBtn"); A.wait_for_timeout(1500)
     B.wait_for_timeout(1500)
     seenA = []; close_reveals(A, seenA)
@@ -147,10 +152,23 @@ with sync_playwright() as p:
     FEED.update(home=False)
     C.evaluate("(() => { const r = JSON.parse(localStorage.getItem('fca-bier-roulette:v1')); const c = r.competitions[0]; if (c.tipp) c.tipp.match = null; localStorage.setItem('fca-bier-roulette:v1', JSON.stringify(r)); })()")
     C.reload(); C.wait_for_timeout(2500)
-    check("Auswärtsspiel vor Anpfiff: „Tippen“", tippview(C) and txt(C, "#cta") == "Tippen", txt(C, "#cta") + " | " + txt(C, "#stSub"))
-    C.click("#cta"); C.wait_for_timeout(400)
-    check("„Tippen“ öffnet die Tippliste", vis(C, "#tippSheet") and C.locator(".tipp-person").count() >= 5)
+    names = C.locator("#stTable .tipp-person").count()
+    check("Auswärtsspiel vor Anpfiff: Namen direkt auf der Karte", tippview(C) and names >= 5, f"{names} | {txt(C, '#stSub')}")
     C.screenshot(path=f"{OUT}/n-3-tippen.png")
+    C.locator("#stTable .tipp-person", has_text="Cousin").click(); C.wait_for_timeout(400)
+    check("Name antippen öffnet gleich das Tipp-Formular", vis(C, "#tippSheet") and txt(C, "#tippTitle") == "Cousin" and C.locator(".tq").count() == 3, txt(C, "#tippTitle"))
+    for q in range(3): C.locator(".tq").nth(q).locator(".tq-opt").first.click(); C.wait_for_timeout(100)
+    C.click("#tippActions .sheet-next"); C.wait_for_timeout(300)
+    C.click("#tippActions .sheet-next"); C.wait_for_timeout(400)
+    st = C.locator("#stTable .tipp-person", has_text="Cousin").inner_text()
+    check("Danach steht Cousin auf der Karte als getippt", not vis(C, "#tippSheet") and "getippt" in st, st)
+    # 7) Ohne Live-Daten (Spiel nicht gefunden, Anpfiff vorbei): Ergebnisse von Hand möglich
+    C.evaluate("""(() => { const r = JSON.parse(localStorage.getItem('fca-bier-roulette:v1')); const g = r.competitions[0].tipp;
+        g.match = null; g.locked = Date.now() - 600000; r.competitions[0].evening = {day: g.day, mode: 'tipp'}; localStorage.setItem('fca-bier-roulette:v1', JSON.stringify(r)); })()""")
+    C.route("https://api.openligadb.de/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body="[]"))
+    C.reload(); C.wait_for_timeout(1500); close_reveals(C, [])
+    C.locator("#stTable .st-more").click(); C.wait_for_timeout(400)
+    check("Ohne Live-Daten: Knöpfe zum Eintragen da", C.locator(".tres-opts").count() == 3, txt(C, "#tippNote"))
     print("Seitenfehler:", [e for e in errors if "Service Worker" not in e][:10])
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")

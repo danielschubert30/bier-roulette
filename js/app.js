@@ -6,7 +6,7 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.10.1";
+const APP_VERSION = "1.11.0";
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
@@ -21,7 +21,7 @@ const els = {
   ticker: $("ticker"), tickerLabel: $("tickerLabel"), tickerText: $("tickerText"),
   ctaZone: $("ctaZone"), cta: $("cta"), cancelSpin: $("cancelSpin"),
   modeSeg: $("modeSeg"), modeSpin: $("modeSpin"), modeTipp: $("modeTipp"), roundActions: $("roundActions"), wheelOnBtn: $("wheelOnBtn"),
-  stageTipp: $("stageTipp"), stMatch: $("stMatch"), stSub: $("stSub"), stQs: $("stQs"), stKing: $("stKing"),
+  stageTipp: $("stageTipp"), stMatch: $("stMatch"), stSub: $("stSub"), stQs: $("stQs"), stKing: $("stKing"), stTable: $("stTable"),
   sheet: $("sheet"), sheetBackdrop: $("sheetBackdrop"), sheetLabel: $("sheetLabel"), sheetName: $("sheetName"),
   sheetMeta: $("sheetMeta"), sheetQuip: $("sheetQuip"), sheetUndo: $("sheetUndo"), sheetNext: $("sheetNext"),
   presenceSheet: $("presenceSheet"), presenceList: $("presenceList"), presenceNote: $("presenceNote"),
@@ -1203,6 +1203,7 @@ function renderGame(animate) {
   els.pot.hidden = false;
   els.wheelOnBtn.hidden = true;
   els.presenceBtn.hidden = false;
+  els.ctaZone.hidden = false;
   let mode = viewMode();
   if (mode === "spin" && finalDue(state.round) && !ui.sheetFor && !ui.spinning && !ui.remoteBusy) {
     startFinal();
@@ -1226,6 +1227,15 @@ function renderGame(animate) {
   maybeReveal();
 }
 
+// Tippspiel-Fenster direkt mit dem Formular für diesen Spieler öffnen
+function tipFor(pid) {
+  openTipp();
+  if (els.tippSheet.hidden) return;
+  ui.tipFor = pid;
+  ui.tipDraft = { first: null, early: null, half: null };
+  renderTipp();
+  els.tippSheet.scrollTop = 0;
+}
 function renderModeSeg() {
   els.modeSeg.hidden = !state.fca || !tipGame();
   const m = eveningMode();
@@ -1250,7 +1260,7 @@ function renderTippOnly() {
   els.wheelOnBtn.hidden = !state.fca;
   els.wheelOnBtn.disabled = busyNow();
   els.roundNo.textContent = "Tippspiel";
-  els.roundState.textContent = "ohne Rad";
+  els.roundState.textContent = "ohne Saufen";
   renderModeSeg();
   const m = g && g.match && g.match.id ? g.match : null;
   els.stMatch.textContent = m ? `${m.fcaFirst ? "FCA" : m.opp} – ${m.fcaFirst ? m.opp : "FCA"}` : "FCA-Spiel";
@@ -1284,12 +1294,36 @@ function renderTippOnly() {
   }
   const left = pr.need - pr.done;
   els.stKing.append(document.createTextNode(`Nächster Joker in ${left} ${left === 1 ? "Tippspiel" : "Tippspielen"}.`));
-  els.ctaZone.hidden = false;
-  els.cta.hidden = false;
-  els.cancelSpin.hidden = true;
-  els.cta.classList.add("is-gold");
-  els.cta.disabled = !g;
-  els.cta.textContent = locked ? "Tippstand" : "Tippen";
+  // Vor dem Anpfiff: wer hat getippt (Name antippen zum Tippen); danach die Tabelle
+  els.stTable.replaceChildren();
+  if (g && !locked) {
+    const ul = h("ul", "tipp-people st-people");
+    for (const p of tipPeople(g)) {
+      const done = !!g.tips[p.id];
+      const waiting = done && SYNC.tipSent(state.id, p.id) === false;
+      const li = h("li");
+      const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : ""));
+      b.type = "button";
+      b.style.setProperty("--c", p.color);
+      const st = h("span", "tipp-state");
+      if (waiting) st.append(icon("i-wait"), document.createTextNode("nicht gesendet"));
+      else if (done) st.append(icon("i-check"), document.createTextNode("getippt"));
+      else st.textContent = "Tippen";
+      const nm = h("span", "player-name", p.name);
+      if (p.guest) nm.append(h("small", "player-meta", "Gast"));
+      b.append(h("span", "dot"), nm, st);
+      b.addEventListener("click", () => tipFor(p.id));
+      li.append(b);
+      ul.append(li);
+    }
+    els.stTable.append(ul);
+  } else if (g && n) {
+    els.stTable.append(tipTable(g, true).t);
+  } else if (g) {
+    els.stTable.append(h("p", "caption", "Heute hat niemand getippt."));
+  }
+  if (g && locked) els.stTable.append(btn("link-btn st-more", "Tippstand öffnen", openTipp));
+  els.ctaZone.hidden = true;
   const c = champion();
   els.champPill.hidden = !c;
   els.compName.textContent = state.name;
@@ -2248,7 +2282,7 @@ function setEvening(mode) {
   if (busyNow() || eveningMode() === mode) return;
   state.evening = { day: todayKey(), mode };
   persist();
-  toast(mode === "tipp" ? "Heute nur Tippspiel, das Rad bleibt aus." : "Heute wird gedreht.");
+  toast(mode === "tipp" ? "Heute nur Tippspiel, ohne Saufen." : "Heute mit Saufen: Es wird gedreht.");
   renderAll(true);
 }
 // Paten für Ausgeschiedene: sobald die Tipps zu sind (Regeln in js/tipp.js, patronsFor)
@@ -2359,9 +2393,20 @@ function matchLine(g) {
 }
 function liveLine(g) {
   if (!g.match || !g.match.id) return "Ohne Live-Daten: Wer es im Stadion sieht, tippt das Ergebnis an.";
-  if (LIVE.failed) return "Live-Ticker gerade nicht erreichbar. Wer es sieht, tippt das Ergebnis an.";
-  if (LIVE.ok) return `Live-Ticker zuletzt ${fmtTime(LIVE.ok)}. Schneller geht es per Knopf.`;
+  if (manualAllowed(g)) return "Live-Ticker gerade nicht erreichbar. Wer es sieht, tippt das Ergebnis an.";
+  if (LIVE.ok) return `Live-Ticker zuletzt ${fmtTime(LIVE.ok)}. Die Auflösung kommt automatisch.`;
   return "Live-Ticker wird abgefragt …";
+}
+// Ergebnisse von Hand nur, wenn keine Live-Daten kommen (Wunsch 02.12.2026: aus Versehen von Hand eingetragen,
+// obwohl der Ticker lief). Erlaubt: Spiel nicht in den Live-Daten, Abfragezeit vorbei, oder Ticker auf diesem Handy
+// seit 5 Minuten nicht erreichbar und auch kein anderes Handy hat Live-Ergebnisse geliefert.
+function manualAllowed(g) {
+  const m = g && g.match;
+  if (!m || !m.id) return true;
+  const now = Date.now();
+  if (m.kickoff && now > m.kickoff + 150 * 60000) return true;
+  const liveSeen = Object.keys(g.liveSays || {}).length > 0 || TP.QUESTIONS.some((q) => g.results[q.id] && g.results[q.id].src === "live");
+  return LIVE.failed && !liveSeen && (!LIVE.ok || now - LIVE.ok > 5 * 60000);
 }
 // Drei kleine Punkte am Namen: richtig, daneben, offen
 function tipMarks(id) {
@@ -2504,7 +2549,7 @@ function renderTipList(g) {
   }
   if (!people.length) ul.append(h("li", "empty", "Im Kader spielt gerade niemand mit."));
   els.tippBody.append(ul);
-  els.tippBody.append(btn("link-btn tipp-who", "Fehlt jemand? Anwesenheit ändern", () => { closeTipp(); openPresence(openTipp); }));
+  if (eveningMode() !== "tipp") els.tippBody.append(btn("link-btn tipp-who", "Fehlt jemand? Anwesenheit ändern", () => { closeTipp(); openPresence(openTipp); }));
   if (eveningMode() === "tipp") els.tippBody.append(h("p", "caption", "Drei Fragen, immer dieselben. Heute wird nicht gedreht: Jede richtige Antwort zählt für den Tippkönig und den Joker. Getippt wird bis kurz nach Anpfiff."));
   else els.tippBody.append(h("p", "caption", "Drei Fragen, immer dieselben. Jede richtige Antwort macht dein Feld auf dem Rad 20\u00a0% kleiner, jede falsche 20\u00a0% größer. Gilt den ganzen Abend. Wer heute fehlt, tippt mit dem Link von zu Hause. Wer in der Runde schon raus ist, bekommt beim Anpfiff einen Paten zugelost: Seine richtigen Antworten machen das Feld des Paten kleiner."));
   const ko = g.match && g.match.kickoff;
@@ -2597,6 +2642,9 @@ function renderTipLive(g) {
           btn("mini-btn ghost", "Übernehmen", () => requireAdmin("Live-Ergebnis übernehmen", () => setResult(q.id, ls, "live"))));
         box.append(hint);
       }
+    } else if (!manualAllowed(g)) {
+      top.append(h("span", "tres-v is-open", "offen"));
+      box.append(h("p", "tres-note", q.id === "half" ? "Kommt automatisch vom Live-Ticker, etwa eine Stunde nach Anpfiff." : "Kommt automatisch vom Live-Ticker."));
     } else {
       top.append(h("span", "tres-v is-open", "offen"));
       const row = h("div", "tres-opts");
@@ -2616,6 +2664,24 @@ function renderTipLive(g) {
 
   const noWheel = eveningMode() === "tipp";
   els.tippBody.append(h("h3", "kicker tipp-kicker", noWheel ? "Tipps" : "Tipps und Feldgröße"));
+  const { t, pat, pates } = tipTable(g, noWheel);
+  els.tippBody.append(t);
+  const none = tipPeople(g).filter((p) => !g.tips[p.id] && !pates.has(p.id));
+  if (noWheel) {
+    if (none.length) els.tippBody.append(h("p", "caption", `Ohne Tipp: ${none.map((p) => p.name).join(", ")}.`));
+    els.tippBody.append(h("p", "caption", "Heute wird nicht gedreht. Die richtigen Antworten zählen für den Tippkönig und den Joker."));
+    els.tippActions.className = "sheet-actions sheet-actions-single";
+    els.tippActions.append(btn("sheet-next", "Fertig", closeTipp));
+    return;
+  }
+  if (none.length) els.tippBody.append(h("p", "caption", `Ohne Tipp, Feld bleibt normal: ${none.map((p) => p.name).join(", ")}.`));
+  if (Object.keys(pat).length) els.tippBody.append(h("p", "caption", "Paten: Wer beim Anpfiff schon raus war, hilft mit jeder richtigen Antwort seinem Paten (Feld 20\u00a0% kleiner)."));
+  els.tippBody.append(h("p", "caption", "100 % ist ein normales Feld. Jede richtige Antwort nimmt 20\u00a0% weg, jede falsche legt 20\u00a0% drauf. Die Chance, gezogen zu werden, entspricht der Feldgröße."));
+  els.tippActions.className = "sheet-actions sheet-actions-single";
+  els.tippActions.append(btn("sheet-next", "Fertig", closeTipp));
+}
+// Tabelle der Tipps: mit Rad Feldgröße, ohne Rad Zahl der richtigen Antworten
+function tipTable(g, noWheel) {
   const t = h("div", "table tipp-table");
   const head = h("div", "tt-row tt-head");
   head.append(h("span", null, "Spieler"), ...TP.QUESTIONS.map((q) => h("span", null, q.short)), h("span", null, noWheel ? "Richtig" : "Feld"));
@@ -2648,20 +2714,7 @@ function renderTipLive(g) {
     }
     t.append(row);
   }
-  els.tippBody.append(t);
-  const none = tipPeople(g).filter((p) => !g.tips[p.id] && !pates.has(p.id));
-  if (noWheel) {
-    if (none.length) els.tippBody.append(h("p", "caption", `Ohne Tipp: ${none.map((p) => p.name).join(", ")}.`));
-    els.tippBody.append(h("p", "caption", "Heute wird nicht gedreht. Die richtigen Antworten zählen für den Tippkönig und den Joker."));
-    els.tippActions.className = "sheet-actions sheet-actions-single";
-    els.tippActions.append(btn("sheet-next", "Fertig", closeTipp));
-    return;
-  }
-  if (none.length) els.tippBody.append(h("p", "caption", `Ohne Tipp, Feld bleibt normal: ${none.map((p) => p.name).join(", ")}.`));
-  if (Object.keys(pat).length) els.tippBody.append(h("p", "caption", "Paten: Wer beim Anpfiff schon raus war, hilft mit jeder richtigen Antwort seinem Paten (Feld 20\u00a0% kleiner)."));
-  els.tippBody.append(h("p", "caption", "100 % ist ein normales Feld. Jede richtige Antwort nimmt 20\u00a0% weg, jede falsche legt 20\u00a0% drauf. Die Chance, gezogen zu werden, entspricht der Feldgröße."));
-  els.tippActions.className = "sheet-actions sheet-actions-single";
-  els.tippActions.append(btn("sheet-next", "Fertig", closeTipp));
+  return { t, pat, pates };
 }
 function setResult(qid, v, src) {
   const g = tipGame();

@@ -134,7 +134,7 @@ button { touch-action: manipulation; }
 .stage { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
 
 /* Rad */
-.wheel-box { position: relative; width: min(92vw, 420px); width: min(100cqw, 100cqh, 430px); aspect-ratio: 1; max-width: 100%; }
+.wheel-box { position: relative; width: min(84vw, 380px); width: min(88cqw, 88cqh, 400px); aspect-ratio: 1; max-width: 100%; }
 .wheel-box::before { content: ""; position: absolute; inset: -3.5%; border-radius: 50%; border: 2px solid var(--chalk-4); }
 .wheel { position: relative; display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 16px 26px var(--shade)); }
 .wheel-rim { fill: var(--night); stroke: var(--gold); stroke-width: 3; }
@@ -180,11 +180,18 @@ button { touch-action: manipulation; }
 .mode-seg button { flex: 1; height: 44px; font-size: 16px; }
 .ticker[hidden] { display: none; }
 /* Nur tippen: Karte statt Rad */
-.stage-tipp { justify-content: center; gap: 10px; text-align: center; padding: 8px 4px; }
-.st-match { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: clamp(28px, 8vw, 40px); line-height: 1.05; text-transform: uppercase; }
+.stage-tipp { justify-content: flex-start; gap: 8px; text-align: center; padding: 6px 2px 16px; overflow-y: auto; }
+.st-table { width: 100%; text-align: left; }
+.st-table .tipp-table { margin: 0; }
+.st-people { margin: 0; }
+.st-people .tipp-person { min-height: 46px; }
+.st-people .player-name { font-size: 18px; }
+.st-people .tipp-state { height: 32px; font-size: 14px; }
+.st-more { display: block; margin: 4px auto 0; min-height: 44px; }
+.st-match { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 7vw, 34px); line-height: 1.05; text-transform: uppercase; }
 .st-sub { margin: 0; color: var(--chalk-2); font-size: 16px; }
-.st-qs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
-.st-qs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 8px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.st-qs { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.st-qs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
 .st-qs .q { font-weight: 600; font-size: 15px; line-height: 1.25; }
 .st-qs .a { flex: none; font-family: var(--font-label); font-weight: 700; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--chalk-3); text-align: right; }
 .st-qs .a.is-set { color: var(--gold); }
