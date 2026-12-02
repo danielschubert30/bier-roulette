@@ -1,5 +1,5 @@
 // Regeln des Tippspiels (js/tipp.js). Start im Projektordner: node tests/tippspiel.mjs
-import { readMatch, evaluate, pickMatch, applyLive, newGame, weightOf, scoreOf, normGame, isLocked, patronsFor, lockTime, helpOf, jokerAwards, jokerProgress, countedGames } from "../js/tipp.js";
+import { readMatch, evaluate, pickMatch, applyLive, newGame, weightOf, scoreOf, normGame, isLocked, patronsFor, lockTime, helpOf, jokerAwards, jokerProgress, countedGames, isScored } from "../js/tipp.js";
 const KO = Date.parse("2026-11-14T14:30:00Z"), MIN = 60000;
 let fails = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fails++; console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : `  got ${JSON.stringify(got)} want ${JSON.stringify(want)}`)); };
@@ -129,4 +129,30 @@ eq("Sperre: 2 Min nach Anpfiff noch offen, nach 3 zu", [isLocked({ ...newGame("x
   eq("Neue Saison ab Juli: Blöcke beginnen neu", jokerAwards(split, "2026-11-01").length, 0);
   eq("Kennung ist fest (gleich auf jedem Handy)", jokerAwards(gs, "2026-11-01")[0].id, "j2026-1-s");
 }
+// Gleichstand beim Joker: bessere Trefferquote gewinnt (1.12.0)
+{
+  const res = (a, b, c) => ({ first: { v: a, at: 1, src: "live" }, early: { v: b, at: 1, src: "live" }, half: { v: c, at: 1, src: "live" } });
+  const tp = (first, early, half) => ({ first, early, half, at: 1, name: "x", color: "#c8102e" });
+  const days = ["2026-08-01", "2026-08-15", "2026-08-29", "2026-09-12", "2026-09-26"];
+  // d tippt nur 4 Spiele, alle richtig (12 richtig, 0 falsch); e tippt 5, 12 richtig und 3 falsch
+  const gs = days.map((d, i) => ({ ...newGame(d), results: res("fca", "yes", "yes"),
+    tips: i < 4 ? { d: tp("fca", "yes", "yes"), e: i < 3 ? tp("fca", "yes", "yes") : tp("fca", "no", "no") } : { e: tp("fca", "yes", "yes") } }));
+  gs[3].tips.e = tp("opp", "no", "no");   // e: 3+3+3+0+3 = 12 richtig, 3 falsch
+  eq("Gleich viele richtige: bessere Quote bekommt den Joker", jokerAwards(gs, "2026-11-01").map((a) => [a.playerId, a.right]), [["d", 12]]);
+  eq("Ausgewertet heißt: Tipp und mindestens ein Ergebnis", [isScored(gs[0]), isScored({ ...gs[0], results: {} }), isScored({ ...gs[0], tips: {} })], [true, false, false]);
+}
+
+// Pokal: Elfmeterschießen zählt nicht als Tor (1.12.0)
+{
+  const pen = (goals, end) => {
+    const raw = match({ goals: [], end, finished: true });
+    raw.goals = goals.map(([s1, s2, min, isPenalty], i) => ({ goalID: i + 1, scoreTeam1: s1, scoreTeam2: s2, matchMinute: min, goalGetterName: "X", isPenalty: !!isPenalty, isOwnGoal: false, isOvertime: min > 90 }));
+    return evaluate(readMatch(raw), KO + 200 * MIN);
+  };
+  eq("0:0 nach 120 Minuten, dann Elfmeterschießen: Frage 1 zählt nicht", pen([[0, 1, 121, true], [1, 1, 121, true], [1, 2, 121, true]], [4, 5]).first, "void");
+  eq("Elfmeter in der 120. Minute im Schießen zählen nicht", pen([[1, 0, 120, true], [1, 1, 120, true]], [4, 3]).first, "void");
+  eq("1:1 nach Verlängerung, dann Schießen: erstes echtes Tor zählt", pen([[0, 1, 50], [1, 1, 105], [2, 1, 121, true], [2, 2, 121, true]], [5, 4]).first, "opp");
+  eq("Tor in der Verlängerung zählt", pen([[1, 0, 112]], [1, 0]).first, "fca");
+}
+
 console.log(fails ? `\n${fails} FEHLER` : "\nAlle Prüfungen bestanden");

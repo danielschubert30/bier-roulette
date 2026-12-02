@@ -72,7 +72,7 @@ button { touch-action: manipulation; }
   height: 100%;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;   /* Kopf, Hinweis „neue Fassung“ (meist leer), Inhalt, Reiter */
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: 560px;
@@ -187,7 +187,19 @@ button { touch-action: manipulation; }
 .st-people .tipp-person { min-height: 46px; }
 .st-people .player-name { font-size: 18px; }
 .st-people .tipp-state { height: 32px; font-size: 14px; }
-.st-more { display: block; margin: 4px auto 0; min-height: 44px; }
+.st-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin-top: 4px; }
+.st-more { display: block; min-height: 44px; }
+.tipp-guests { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.tipp-guests .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tipp-guests .add { margin: 0; }
+.app > .topbar { grid-row: 1; }
+.app > .views { grid-row: 3; }
+.app > .tabbar { grid-row: 4; }
+.update-bar { grid-row: 2; margin: 0 var(--gutter-r) 8px var(--gutter);
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 14px;
+  background: var(--gold); color: var(--night); font-family: var(--font-label); font-weight: 600; font-size: 15px; line-height: 1.25; }
+.update-bar[hidden] { display: none; }
+.update-bar .mini-btn { flex: none; min-height: 44px; background: var(--night); color: var(--chalk); border-color: var(--night); }
 .st-match { margin: 0; font-family: var(--font-display); font-weight: 900; font-size: clamp(26px, 7vw, 34px); line-height: 1.05; text-transform: uppercase; }
 .st-sub { margin: 0; color: var(--chalk-2); font-size: 16px; }
 .st-qs { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; text-align: left; }
@@ -434,6 +446,7 @@ button { touch-action: manipulation; }
   font-family: var(--font-label); font-weight: 700; font-size: 14px; letter-spacing: 0.04em; white-space: nowrap;
 }
 .pill-btn.is-due { border-color: var(--gold); color: var(--gold); }
+.pill-btn.is-armed { background: var(--bad); color: var(--bad-ink); border-color: var(--bad); }
 .chip.is-absent { color: var(--chalk-3); background: transparent; }
 .chip.is-absent .dot { opacity: 0.4; }
 .chip-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--chalk-3); }

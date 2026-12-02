@@ -129,6 +129,7 @@ export function patronsFor(g, round, lockAt) {
 // Je Saison (Juli bis Juni) bilden je 5 solche Spiele einen Block. Wer im Block die meisten richtigen Antworten hat
 // (mindestens eine), bekommt einen Joker; bei Gleichstand alle Besten. Die Kennung ist fest, so vergibt jedes Handy dieselben.
 export const seasonOfDay = (day) => { const [y, m] = String(day).split("-").map(Number); return m >= 7 ? y : y - 1; };
+export const isScored = (g) => !!g && Object.keys(g.tips || {}).length > 0 && QUESTIONS.some((q) => g.results && g.results[q.id]);
 export function countedGames(games, today) {
   return games.filter((g) => g && g.day && Object.keys(g.tips || {}).length && QUESTIONS.some((q) => g.results[q.id])
     && (g.day < today || QUESTIONS.every((q) => g.results[q.id])))
@@ -145,15 +146,20 @@ export function jokerAwards(games, today) {
   for (const [season, list] of bySeason) {
     for (let b = 0; (b + 1) * JOKER_EVERY <= list.length; b++) {
       const block = list.slice(b * JOKER_EVERY, (b + 1) * JOKER_EVERY);
-      const right = new Map(), who = new Map();
+      const right = new Map(), wrong = new Map(), who = new Map();
       for (const g of block) for (const pid of Object.keys(g.tips)) {
-        right.set(pid, (right.get(pid) || 0) + scoreOf(g, pid).right);
+        const sc = scoreOf(g, pid);
+        right.set(pid, (right.get(pid) || 0) + sc.right);
+        wrong.set(pid, (wrong.get(pid) || 0) + sc.wrong);
         who.set(pid, g.tips[pid]);
       }
       const top = Math.max(0, ...right.values());
       if (top < 1) continue;
+      // Gleich viele richtige: die bessere Trefferquote gewinnt (wie in der Tippkönig-Tabelle), erst bei gleicher Quote alle
+      const quote = (pid) => right.get(pid) / (right.get(pid) + wrong.get(pid));
+      const best = Math.max(...[...right.keys()].filter((pid) => right.get(pid) === top).map(quote));
       for (const [pid, n] of right) {
-        if (n !== top) continue;
+        if (n !== top || quote(pid) < best - 1e-9) continue;
         const t = who.get(pid);
         out.push({ id: `j${season}-${b + 1}-${pid}`.slice(0, 48), playerId: pid, name: t.name, color: t.color, season, block: b + 1, right: n,
           days: block.map((g) => g.day) });
@@ -250,9 +256,13 @@ export function readMatch(raw) {
   if (fcaFirst === null) return null;
   const opp = fcaFirst ? t2 : t1;
   const fc = (a, b) => (fcaFirst ? { f: a, o: b } : { f: b, o: a });
-  const goals = (Array.isArray(m.goals) ? m.goals : []).map(lc).filter(Boolean)
-    .map((g) => ({ ...fc(int(g.scoreTeam1), int(g.scoreTeam2)), min: int(g.matchMinute) }))
+  const all = (Array.isArray(m.goals) ? m.goals : []).map(lc).filter(Boolean)
+    .map((g) => ({ ...fc(int(g.scoreTeam1), int(g.scoreTeam2)), min: int(g.matchMinute), pen: g.isPenalty === true }))
     .filter((g) => g.f != null && g.o != null);
+  // Pokal: Tore aus dem Elfmeterschießen zählen nicht (nach der 120. Minute, oder Elfmeter ab der 120.)
+  const shootout = (g) => g.min != null && (g.min > 120 || (g.min >= 120 && g.pen));
+  const goals = all.filter((g) => !shootout(g)).map(({ f, o, min }) => ({ f, o, min }));
+  const shot = all.length - goals.length;
   const results = (Array.isArray(m.matchResults) ? m.matchResults : []).map(lc).filter(Boolean);
   const half = results.find((r) => int(r.resultTypeID) === 1 || /halb/i.test(String(r.resultName || "")));
   const end = results.find((r) => int(r.resultTypeID) === 2 || /end/i.test(String(r.resultName || "")));
@@ -261,6 +271,12 @@ export function readMatch(raw) {
     const s = fc(int(r.pointsTeam1), int(r.pointsTeam2));
     return s.f == null || s.o == null ? null : s;
   };
+  let cur = score(end);
+  if (shot) {
+    // Das Endergebnis enthält dann die Elfmeter: Stand nach 120 Minuten aus den Toren nehmen
+    const last = goals.reduce((a, g) => (g.f + g.o > a.f + a.o ? g : a), { f: 0, o: 0 });
+    cur = { f: last.f, o: last.o };
+  }
   return {
     id: int(m.matchID),
     kickoff: parseTime(m.matchDateTimeUTC, m.matchDateTime),
@@ -268,7 +284,7 @@ export function readMatch(raw) {
     opp: str((opp && (opp.shortName || opp.teamName)) || "Gegner", 24),
     fcaFirst,
     finished: m.matchIsFinished === true,
-    goals, half: score(half), cur: score(end)
+    goals, half: score(half), cur
   };
 }
 

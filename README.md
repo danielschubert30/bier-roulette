@@ -27,12 +27,15 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Bei FCA-Spieltagen steht unter den Namen die Leiste „Tippspiel“. Vor dem Anpfiff tippt jeder verdeckt drei Fragen: Wer trifft zuerst? Fällt ein Tor bis zur 30. Minute? Führt der FCA zur Halbzeit? Dann Handy weitergeben.
 - Wer heute nicht im Stadion ist, tippt mit dem Link von zu Hause mit.
 - Bei Auswärtsspielen zeigt die App von selbst nur das Tippspiel, ohne Rad. Vor dem Anpfiff stehen dort alle Namen, Name antippen und tippen. Danach steht dort die Tipp-Tabelle. Wer doch drehen will, tippt oben auf „Mit Saufen“. Umgekehrt geht es im Fenster „Wer ist da?“ mit „Nur tippen“.
-- Ergebnisse kommen automatisch vom Live-Ticker. Nur wenn keine Live-Daten kommen, erscheinen Knöpfe zum Eintragen.
+- Ergebnisse kommen automatisch vom Live-Ticker. Nur wenn keine Live-Daten kommen, erscheinen Knöpfe zum Eintragen. Hatte während des Spiels niemand die App offen, holt sie das Ergebnis beim nächsten Öffnen nach.
+- Bei „Nur tippen“ stehen nur die Stammspieler in der Liste. Ein Gast tippt über „+ Gast tippt mit“.
+- „Per WhatsApp einladen“ bzw. „Per WhatsApp teilen“ macht einen fertigen Text für die Gruppe: vor dem Spiel wer noch fehlt, danach wer richtig lag, Tippkönig und Joker-Stand.
+- Steht oben „Neue Fassung der App“, auf „Neu laden“ tippen. Bis dahin sendet das Handy nichts.
 - Steht an einem Tipp „nicht gesendet“, hatte das Handy kein Netz. App offen lassen, er geht automatisch raus.
 - Jede richtige Antwort macht dein Feld auf dem Rad 20 % kleiner, jede falsche 20 % größer. Kleineres Feld heißt: seltener Bier holen. Gilt den ganzen Abend.
 - Wer in der Runde schon raus ist, bekommt beim Anpfiff einen Paten zugelost, der noch im Rad ist. Jede richtige Antwort macht das Feld des Paten 20 % kleiner.
 - Unter Statistik steht der Tippkönig: richtige Antworten und Trefferquote für heute, die Saison oder insgesamt.
-- Joker: Nach je 5 Tippspielen bekommt der Beste einen Joker (Kartensymbol am Namen). Wird er gezogen, kann er ihn im Ergebnisfenster einsetzen: Das Rad dreht neu, er bleibt drin. Gilt bis Saisonende.
+- Joker: Nach je 5 Tippspielen bekommt der Beste einen Joker (Kartensymbol am Namen). Bei Gleichstand entscheidet die Trefferquote, ist auch die gleich, bekommen beide einen. Wird er gezogen, kann er ihn im Ergebnisfenster einsetzen: Das Rad dreht neu, er bleibt drin. Gilt bis Saisonende.
 - Klappt bei Heim- und Auswärtsspielen. Pokalspiele löst die App selbst auf, wenn der Live-Ticker sie führt, sonst per Knopf.
 - Die App holt die Ergebnisse selbst aus dem Live-Ticker, mit ein paar Minuten Verzögerung (die Halbzeit-Frage erst eine Stunde nach Anpfiff, wegen Nachspielzeit). Schneller geht es, wenn einer im Stadion das Ergebnis im Tippspiel antippt.
 - Bei jeder Auflösung zeigt die App, wer richtig lag. An den Namen stehen drei Punkte: grün richtig, rot daneben, leer noch offen.

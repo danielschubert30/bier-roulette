@@ -6,7 +6,8 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.11.0";
+const APP_VERSION = "1.12.0";
+SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
@@ -21,6 +22,7 @@ const els = {
   ticker: $("ticker"), tickerLabel: $("tickerLabel"), tickerText: $("tickerText"),
   ctaZone: $("ctaZone"), cta: $("cta"), cancelSpin: $("cancelSpin"),
   modeSeg: $("modeSeg"), modeSpin: $("modeSpin"), modeTipp: $("modeTipp"), roundActions: $("roundActions"), wheelOnBtn: $("wheelOnBtn"),
+  updateBar: $("updateBar"), updateBtn: $("updateBtn"),
   stageTipp: $("stageTipp"), stMatch: $("stMatch"), stSub: $("stSub"), stQs: $("stQs"), stKing: $("stKing"), stTable: $("stTable"),
   sheet: $("sheet"), sheetBackdrop: $("sheetBackdrop"), sheetLabel: $("sheetLabel"), sheetName: $("sheetName"),
   sheetMeta: $("sheetMeta"), sheetQuip: $("sheetQuip"), sheetUndo: $("sheetUndo"), sheetNext: $("sheetNext"),
@@ -412,6 +414,7 @@ document.addEventListener("visibilitychange", () => {
   if (wantAwake) keepAwake();
   renderAll(false); // neuer Abend? Dann fragt die App wieder nach der Anwesenheit
   pollLive(true);   // Tippspiel: gleich den aktuellen Stand holen
+  catchUp();
 });
 
 /* ---------- Ticker ---------- */
@@ -500,6 +503,7 @@ function startFinal() {
 async function onCta() {
   unlockAudio();
   keepAwake();
+  if (ui.sync && ui.sync.outdated) { toast("Neue Fassung der App: Bitte erst oben neu laden."); return; }
   if (tippOnly()) { openTipp(); return; }
   const mode = viewMode();
   if (mode === "champ") { finishChamp(); return; }
@@ -1227,6 +1231,94 @@ function renderGame(animate) {
   maybeReveal();
 }
 
+// „+ Gast tippt mit“ bei Nur tippen: Gast aus dem Kader wählen oder neu eintragen, dann gleich tippen
+function guestPicker(g, people) {
+  if (!ui.guestPick) return btn("link-btn tipp-who tipp-guest-open", "+ Gast tippt mit", () => { ui.guestPick = true; renderTipp(); showGuestPicker(); });
+  const box = h("div", "tipp-guests");
+  box.append(h("p", "kicker", "Welcher Gast tippt mit?"));
+  const known = guestList().filter((p) => !people.some((x) => x.id === p.id));
+  if (known.length) {
+    const chips = h("div", "chips");
+    for (const p of known) chips.append(btn("mini-btn ghost", p.name, () => { ui.guestPick = false; tipFor(p.id); }));
+    box.append(chips);
+  }
+  const form = h("form", "add");
+  form.autocomplete = "off";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 18;
+  input.placeholder = "Neuer Gast";
+  input.setAttribute("aria-label", "Name des Gasts");
+  const go = btn("btn", "Tippt mit");
+  go.type = "submit";
+  form.append(input, go);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = addPlayer(input.value, true, true);
+    if (!p) return;
+    ui.guestPick = false;
+    tipFor(p.id);
+  });
+  box.append(form);
+  box.append(btn("link-btn", "Abbrechen", () => { ui.guestPick = false; renderTipp(); }));
+  return box;
+}
+function showGuestPicker() {
+  const box = els.tippBody.querySelector(".tipp-guests");
+  if (box) box.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+}
+// Text für die WhatsApp-Gruppe (Wunsch 02.12.2026): vor dem Anpfiff Einladung zum Tippen, danach der Stand
+function tipShareText(g) {
+  const m = g.match && g.match.id ? g.match : null;
+  const title = m ? `${m.fcaFirst ? "FCA" : m.opp} – ${m.fcaFirst ? m.opp : "FCA"}` : "FCA-Spiel";
+  const lines = [`*Tippspiel ${title}*`];
+  const people = tipPeople(g);
+  if (!tipLocked(g)) {
+    lines.push((m && m.kickoff ? `Anpfiff ${kickText(m.kickoff)}. ` : "") + "Bitte bis zum Anpfiff tippen, zählt für den Tippkönig und den Joker.");
+    const done = people.filter((p) => g.tips[p.id]).map((p) => p.name);
+    const miss = people.filter((p) => !g.tips[p.id] && !p.guest).map((p) => p.name);
+    lines.push("Drei Fragen: Wer trifft zuerst? Fällt ein Tor bis zur 30. Minute? Führt der FCA zur Halbzeit?");
+    if (done.length) lines.push(`Schon getippt: ${done.join(", ")}`);
+    if (miss.length) lines.push(`Fehlt noch: ${miss.join(", ")}`);
+  } else {
+    for (const q of TP.QUESTIONS) {
+      const r = g.results[q.id];
+      lines.push(`${q.text} ${r ? TP.optLabel(r.v, oppOf(g)) : "offen"}`);
+    }
+    const decided = TP.QUESTIONS.filter((q) => g.results[q.id]).length;
+    const rows = Object.keys(g.tips).map((pid) => ({ name: tipPerson(g, pid).name, ...TP.scoreOf(g, pid) }))
+      .sort((a, b) => b.right - a.right || a.wrong - b.wrong || a.name.localeCompare(b.name, "de"));
+    lines.push("");
+    if (!rows.length) lines.push("Heute hat niemand getippt.");
+    else if (!decided) lines.push(`Getippt haben: ${rows.map((r) => r.name).join(", ")}`);
+    else lines.push(`${decided === 3 ? "Richtig" : "Richtig bisher"}: ${rows.map((r) => `${r.name} ${r.right}`).join(", ")}`);
+    const fresh = (state.jokers || []).filter((j) => j.season === curSeason() && Date.now() - j.wonAt < 864e5);
+    if (fresh.length) lines.push(`Neuer Joker: ${fresh.map((j) => j.name).join(", ")}`);
+    const top = seasonKing();
+    if (top) lines.push(`Tippkönig der Saison: ${top.name} mit ${top.right} richtigen`);
+    const pr = TP.jokerProgress(tipGames(), todayKey());
+    const left = pr.need - pr.done;
+    lines.push(`Nächster Joker in ${left} ${left === 1 ? "Tippspiel" : "Tippspielen"}`);
+  }
+  if (GROUP) lines.push("", SYNC.inviteUrl(GROUP));
+  return lines.join("\n");
+}
+function seasonKing() {
+  const saved = ui.range;
+  ui.range = "season";
+  const top = computeTippKing().rows[0];
+  ui.range = saved;
+  return top && top.right ? top : null;
+}
+async function shareText(text) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const w = window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  if (w) return;
+  try { await navigator.clipboard.writeText(text); toast("Text kopiert. Jetzt in die WhatsApp-Gruppe einfügen."); }
+  catch (e) { toast("Teilen klappt auf diesem Gerät nicht."); }
+}
 // Tippspiel-Fenster direkt mit dem Formular für diesen Spieler öffnen
 function tipFor(pid) {
   openTipp();
@@ -1259,8 +1351,11 @@ function renderTippOnly() {
   els.presenceBtn.hidden = true;
   els.wheelOnBtn.hidden = !state.fca;
   els.wheelOnBtn.disabled = busyNow();
+  const wArmed = ui.armed === "wheelOn";
+  els.wheelOnBtn.textContent = wArmed ? "Wirklich?" : "Mit Saufen";
+  els.wheelOnBtn.classList.toggle("is-armed", wArmed);
   els.roundNo.textContent = "Tippspiel";
-  els.roundState.textContent = "ohne Saufen";
+  els.roundState.textContent = "";   // die Karte sagt schon „Heute nur Tippspiel“ (auf schmalen Handys sonst abgeschnitten)
   renderModeSeg();
   const m = g && g.match && g.match.id ? g.match : null;
   els.stMatch.textContent = m ? `${m.fcaFirst ? "FCA" : m.opp} – ${m.fcaFirst ? m.opp : "FCA"}` : "FCA-Spiel";
@@ -1282,14 +1377,10 @@ function renderTippOnly() {
     li.append(h("span", "q", q.text), a);
     els.stQs.append(li);
   }
-  const saved = ui.range;
-  ui.range = "season";
-  const king = computeTippKing();
-  ui.range = saved;
-  const top = king.rows[0];
+  const top = seasonKing();
   const pr = TP.jokerProgress(tipGames(), todayKey());
   els.stKing.replaceChildren();
-  if (top && top.right) {
+  if (top) {
     els.stKing.append(document.createTextNode("Tippkönig der Saison: "), h("b", null, top.name), document.createTextNode(` mit ${top.right} richtigen. `));
   }
   const left = pr.need - pr.done;
@@ -1322,7 +1413,13 @@ function renderTippOnly() {
   } else if (g) {
     els.stTable.append(h("p", "caption", "Heute hat niemand getippt."));
   }
-  if (g && locked) els.stTable.append(btn("link-btn st-more", "Tippstand öffnen", openTipp));
+  if (g) {
+    const links = h("div", "st-links");
+    if (locked) links.append(btn("link-btn st-more", "Tippstand öffnen", openTipp));
+    else links.append(btn("link-btn st-more st-guest", "+ Gast tippt mit", () => { openTipp(); ui.guestPick = true; renderTipp(); showGuestPicker(); }));
+    links.append(btn("link-btn st-more st-share", locked ? "Per WhatsApp teilen" : "Per WhatsApp einladen", () => shareText(tipShareText(g))));
+    els.stTable.append(links);
+  }
   els.ctaZone.hidden = true;
   const c = champion();
   els.champPill.hidden = !c;
@@ -1556,7 +1653,8 @@ function tipGames(c = state) {
 const dayTs = (d) => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd, 12).getTime(); };
 function computeTippKing() {
   const today = todayKey(), s0 = seasonStartOf();
-  const games = tipGames().filter((g) => (ui.range === "today" ? g.day === today : ui.range === "season" ? seasonStartOf(dayTs(g.day)) === s0 : true));
+  // Nur Spiele mit mindestens einem Ergebnis zählen (wie beim Joker)
+  const games = tipGames().filter(TP.isScored).filter((g) => (ui.range === "today" ? g.day === today : ui.range === "season" ? seasonStartOf(dayTs(g.day)) === s0 : true));
   const rows = new Map();
   for (const g of games) {
     for (const pid of Object.keys(g.tips)) {
@@ -2365,8 +2463,8 @@ function tipPerson(g, pid) {
 // anwesende Gäste, dazu alle, die schon getippt haben. Anwesende zuerst.
 function tipPeople(g) {
   const regs = activePlayers();
-  // Nur tippen: Anwesenheit spielt keine Rolle, alle Stammspieler und alle Gäste aus dem Kader dürfen tippen
-  const list = eveningMode() === "tipp" ? regs.concat(guestList())
+  // Nur tippen: alle Stammspieler, Gäste nur wenn heute da (oder schon getippt); weitere über „+ Gast tippt mit“ (Wunsch 02.12.2026)
+  const list = eveningMode() === "tipp" ? regs.concat(presentGuests())
     : regs.filter((p) => isPresent(p.id)).concat(presentGuests(), regs.filter((p) => !isPresent(p.id)));
   if (g) for (const pid of Object.keys(g.tips)) if (!list.some((p) => p.id === pid)) list.push(tipPerson(g, pid));
   return list;
@@ -2399,14 +2497,64 @@ function liveLine(g) {
 }
 // Ergebnisse von Hand nur, wenn keine Live-Daten kommen (Wunsch 02.12.2026: aus Versehen von Hand eingetragen,
 // obwohl der Ticker lief). Erlaubt: Spiel nicht in den Live-Daten, Abfragezeit vorbei, oder Ticker auf diesem Handy
-// seit 5 Minuten nicht erreichbar und auch kein anderes Handy hat Live-Ergebnisse geliefert.
+// seit 5 Minuten durchgehend nicht erreichbar und auch kein anderes Handy hat Live-Ergebnisse geliefert.
 function manualAllowed(g) {
   const m = g && g.match;
   if (!m || !m.id) return true;
   const now = Date.now();
   if (m.kickoff && now > m.kickoff + 150 * 60000) return true;
   const liveSeen = Object.keys(g.liveSays || {}).length > 0 || TP.QUESTIONS.some((q) => g.results[q.id] && g.results[q.id].src === "live");
-  return LIVE.failed && !liveSeen && (!LIVE.ok || now - LIVE.ok > 5 * 60000);
+  return LIVE.failed && !liveSeen && !!LIVE.failSince && now - LIVE.failSince >= 5 * 60000;
+}
+// Nachträglich auswerten (Wunsch 02.12.2026): Hatte während des Spiels niemand die App offen (typisch bei Auswärtsspielen
+// mit „Nur tippen“), holt die App beim nächsten Öffnen das Endergebnis. Auch für Spiele der letzten Tage, die schon im Archiv liegen.
+const CATCH = { busy: false, tried: {} };
+async function catchUp() {
+  if (CATCH.busy || root._placeholder || document.visibilityState !== "visible" || !tippOn()) return;
+  const now = Date.now();
+  const open = (g) => g && g.match && g.match.id && g.match.kickoff && tipCount(g)
+    && now > g.match.kickoff + 150 * 60000 && now < g.match.kickoff + 5 * 864e5
+    && TP.QUESTIONS.some((q) => !g.results[q.id])
+    && !(CATCH.tried[g.day] && now - CATCH.tried[g.day] < 10 * 60000);
+  const cur = tipGame();
+  const list = [cur, ...(state.tippArchive || [])].filter(open);
+  if (!list.length) return;
+  CATCH.busy = true;
+  const comp = state;
+  let changedArch = [];
+  try {
+    for (const g of list) {
+      CATCH.tried[g.day] = Date.now();
+      let one = null;
+      try {
+        const raw = await getJson(`/getmatchdata/${g.match.id}`);
+        one = TP.readMatch(Array.isArray(raw) ? raw[0] : raw);
+      } catch (e) { continue; }
+      if (!one || one.id !== g.match.id) continue;
+      const changed = TP.applyLive(g, TP.evaluate(one, Date.now()), Date.now());
+      if (!changed.length) continue;
+      if (g === comp.tipp) changed.forEach(queueReveal);
+      else changedArch.push(g.day);
+    }
+  } finally {
+    CATCH.busy = false;
+  }
+  if (comp !== state) return;
+  if (changedArch.length) {
+    changedArch.forEach((d) => SYNC.archiveChanged(comp.id, d));
+    saveLocal();
+    const days = changedArch.map((d) => fmtDay(dayTs(d)));
+    toast(`Tippspiel vom ${days.join(", ")} nachträglich ausgewertet.`);
+  }
+  if (changedArch.length || ui.reveals.length) {
+    persist(true);
+    ensureJokers();
+    renderTipBar();
+    if (!ui.spinning && !ui.shooting) renderChrome();
+    if (!els.tippSheet.hidden && !ui.tipFor) renderTipp();
+    if (ui.tab === "stats") renderStats();
+    maybeReveal();
+  }
 }
 // Drei kleine Punkte am Namen: richtig, daneben, offen
 function tipMarks(id) {
@@ -2460,6 +2608,7 @@ function openTipp() {
   ui.tipDone = null;
   ui.tipFor = null;
   ui.tipDraft = null;
+  ui.guestPick = false;
   disarm();
   els.tippSheet.hidden = false;
   els.sheetBackdrop.hidden = false;
@@ -2549,6 +2698,8 @@ function renderTipList(g) {
   }
   if (!people.length) ul.append(h("li", "empty", "Im Kader spielt gerade niemand mit."));
   els.tippBody.append(ul);
+  if (eveningMode() === "tipp") els.tippBody.append(guestPicker(g, people));
+  els.tippBody.append(btn("link-btn tipp-who", "Per WhatsApp zum Tippen einladen", () => shareText(tipShareText(g))));
   if (eveningMode() !== "tipp") els.tippBody.append(btn("link-btn tipp-who", "Fehlt jemand? Anwesenheit ändern", () => { closeTipp(); openPresence(openTipp); }));
   if (eveningMode() === "tipp") els.tippBody.append(h("p", "caption", "Drei Fragen, immer dieselben. Heute wird nicht gedreht: Jede richtige Antwort zählt für den Tippkönig und den Joker. Getippt wird bis kurz nach Anpfiff."));
   else els.tippBody.append(h("p", "caption", "Drei Fragen, immer dieselben. Jede richtige Antwort macht dein Feld auf dem Rad 20\u00a0% kleiner, jede falsche 20\u00a0% größer. Gilt den ganzen Abend. Wer heute fehlt, tippt mit dem Link von zu Hause. Wer in der Runde schon raus ist, bekommt beim Anpfiff einen Paten zugelost: Seine richtigen Antworten machen das Feld des Paten kleiner."));
@@ -2666,6 +2817,7 @@ function renderTipLive(g) {
   els.tippBody.append(h("h3", "kicker tipp-kicker", noWheel ? "Tipps" : "Tipps und Feldgröße"));
   const { t, pat, pates } = tipTable(g, noWheel);
   els.tippBody.append(t);
+  els.tippBody.append(btn("link-btn tipp-who", "Stand per WhatsApp teilen", () => shareText(tipShareText(g))));
   const none = tipPeople(g).filter((p) => !g.tips[p.id] && !pates.has(p.id));
   if (noWheel) {
     if (none.length) els.tippBody.append(h("p", "caption", `Ohne Tipp: ${none.map((p) => p.name).join(", ")}.`));
@@ -2913,7 +3065,7 @@ function takeBackManual() {
 }
 
 /* Live-Daten: OpenLigaDB */
-const LIVE = { busy: false, last: 0, ok: 0, failed: false };
+const LIVE = { busy: false, last: 0, ok: 0, failed: false, failSince: 0 };
 async function getJson(path) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 9000);
@@ -2962,8 +3114,10 @@ async function pollLive(force) {
     }
     LIVE.ok = Date.now();
     LIVE.failed = false;
+    LIVE.failSince = 0;
   } catch (e) {
     LIVE.failed = true;
+    if (!LIVE.failSince) LIVE.failSince = Date.now();
   } finally {
     LIVE.busy = false;
     if (JSON.stringify([g.match, g.results, g.liveSays, g.locked]) !== before) persist(true);
@@ -2984,6 +3138,7 @@ setInterval(() => {
   if (document.visibilityState !== "visible" || !tippOn()) return;
   ensureTipGame();
   pollLive(false);
+  catchUp();
   renderTipBar();
   if (!els.tippSheet.hidden && !ui.tipFor) renderTipp();
   if (!ui.spinning && !ui.shooting) renderChrome();
@@ -3231,6 +3386,7 @@ function hookGroup(g) {
 }
 function hookStatus(st) {
   ui.sync = st;
+  els.updateBar.hidden = !st.outdated;
   renderSyncDot();
   if (ui.tab === "squad" && !ui.armed) renderGroup();
   renderTipBar();
@@ -3248,6 +3404,7 @@ function hookReady() {
   saveLocal();
   renderAll(true);
   pollLive(true);
+  catchUp();
 }
 function hookGroupMissing() {
   if (!root._placeholder) { toast("Diese gemeinsame Runde gibt es auf dem Server nicht mehr."); return; }
@@ -3321,6 +3478,21 @@ async function shareInvite() {
   } catch (e) {
     openGroupSheet("invite");
   }
+}
+// Neue Fassung laden: erst nach der neuen Fassung schauen, dann neu laden (die App lädt bei einem Wechsel ohnehin selbst neu)
+async function reloadApp() {
+  els.updateBtn.disabled = true;
+  els.updateBtn.textContent = "Lädt …";
+  const wait = new Promise((res) => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("controllerchange", res, { once: true });
+    setTimeout(res, 6000);
+  });
+  try {
+    const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg) await reg.update();
+  } catch (e) { /* egal, trotzdem neu laden */ }
+  await wait;
+  location.reload();
 }
 function leaveGroup() {
   SYNC.forgetGroup();
@@ -3433,7 +3605,19 @@ els.sheetJoker.addEventListener("click", useJoker);
 els.cancelSpin.addEventListener("click", cancelSpin);
 els.modeSpin.addEventListener("click", () => { setEvening("spin"); renderModeSeg(); });
 els.modeTipp.addEventListener("click", () => { closePresence(false); setEvening("tipp"); });
-els.wheelOnBtn.addEventListener("click", () => setEvening("spin"));
+// Mit Saufen gilt für alle Handys: erst nach zweitem Tippen (Wunsch 02.12.2026)
+els.wheelOnBtn.addEventListener("click", () => {
+  if (ui.armed !== "wheelOn") {
+    arm("wheelOn");
+    els.wheelOnBtn.textContent = "Wirklich?";
+    els.wheelOnBtn.classList.add("is-armed");
+    toast("Nochmal tippen: Heute mit Saufen, gilt für alle Handys.");
+    return;
+  }
+  disarm();
+  setEvening("spin");
+});
+els.updateBtn.addEventListener("click", reloadApp);
 els.sheetUndo.addEventListener("click", () => requireAdmin("Rückgängig", undoLast));
 function closeTopSheet() {
   if (!els.pinSheet.hidden) closePin();
@@ -3547,6 +3731,7 @@ if (state.round && state.round.final && state.round.final.winner && !state.round
 }
 renderAll(false);
 pollLive(true);
+catchUp();
 renderSyncDot();
 if (GROUP) {
   if (root._placeholder) {

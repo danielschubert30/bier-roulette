@@ -2,7 +2,8 @@
 //
 // Aufbau in der Datenbank:
 //   groups/{code}                               { createdAt, admin }            Gruppe; der Code steht im Einladungslink
-//   groups/{code}/comps/{id}                    { rev, wid, by, at, name, fca, createdAt, s }
+//   groups/{code}/comps/{id}                    { rev, wid, by, at, name, fca, createdAt, app, s }
+//                                               app = neueste App-Fassung, die hier geschrieben hat (seit 1.12.0)
 //                                               s = Meisterschaft als JSON, ohne fertige Runden
 //   groups/{code}/comps/{id}/rounds/{rundenId}  { ord, r }   fertige Runde als JSON (nur hinzufügen, Reihenfolge = ord)
 //   groups/{code}/comps/{id}/tipps/{tag}        { day, g }   früheres Tippspiel als JSON
@@ -243,6 +244,21 @@ let readyFired = false;
 const RETRY_MIN = 3000, RETRY_MAX = 20000;   // nach einem Funkloch erst schnell, dann seltener nachfragen
 let retryTimer = 0, metaTimer = 0, retryMs = RETRY_MIN;
 let wakeSignIn = null;  // weckt die Anmeldeschleife, sobald wieder Netz da ist
+// Schutz vor alten App-Fassungen (seit 1.12.0): Hat schon eine neuere Fassung geschrieben, lädt dieses Handy nichts mehr
+// hoch, sonst könnte es Neues löschen, das es nicht kennt (so verschwanden früher Joker und Ziehungen). Die App bittet ums Neuladen.
+let appVer = "0";
+let outdated = null;    // neuere Fassung, die schon geschrieben hat
+export function newerVer(a, b) {
+  const pa = String(a || "0").split(".").map((x) => parseInt(x, 10) || 0), pb = String(b || "0").split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+export function setAppVersion(v) { appVer = String(v || "0"); }
+function seeVer(v) {
+  if (typeof v !== "string" || !newerVer(v, appVer) || (outdated && !newerVer(v, outdated))) return;
+  outdated = v;
+  report();
+}
 const E = new Map();
 const myWids = new Set();
 
@@ -253,7 +269,7 @@ function entry(cid) {
     const m = meta[cid] || {};
     e = {
       rev: m.rev || 0, base: typeof m.base === "string" ? m.base : null,
-      rounds: new Set(m.rounds || []), days: new Set(m.days || []),
+      rounds: new Set(m.rounds || []), days: new Set(m.days || []), dirty: new Set(m.dirty || []),
       running: null, again: false, quiet: true, silent: false, stash: null, timer: 0, roundsUnsub: null,
       seq: 0, pendingS: null, pendingAt: 0, baseP: null, baseO: null, tippsUnsub: null,
       okRev: m.rev || 0, okBase: typeof m.base === "string" ? m.base : null   // zuletzt mit dem App-Stand übereinstimmend
@@ -287,7 +303,7 @@ function saveMeta() {
     const m = {};
     // Gespeichert wird der Ausgangsstand, der zum gespeicherten App-Stand passt. Ein fremder Stand, den die App noch nicht
     // übernommen hat (Animation läuft), zählt noch nicht: Wird die App jetzt geschlossen, wird nach dem Neustart sauber zusammengeführt.
-    for (const [cid, e] of E) if (e.okRev) m[cid] = { rev: e.okRev, base: e.okBase, rounds: [...e.rounds], days: [...e.days] };
+    for (const [cid, e] of E) if (e.okRev) m[cid] = { rev: e.okRev, base: e.okBase, rounds: [...e.rounds], days: [...e.days], dirty: [...e.dirty] };
     lsSet(META_KEY + code, JSON.stringify(m));
   }, 200);
 }
@@ -326,7 +342,7 @@ export function status() {
     }
   }
   const denied = lastError && /permission/i.test(String(lastError.code || lastError.message || ""));
-  return { active: started, ready: readyFired, online: online && signedIn, pending, denied };
+  return { active: started, ready: readyFired, online: online && signedIn, pending, denied, outdated };
 }
 function report() {
   if (hooks && hooks.onStatus) hooks.onStatus(status());
@@ -336,6 +352,7 @@ export async function start(groupCode, appRoot, appHooks) {
   code = groupCode;
   root = appRoot;
   hooks = appHooks;
+  if (appHooks && appHooks.version) appVer = String(appHooks.version);
   meta = loadMeta(code);
   started = true;
   window.addEventListener("online", () => { online = true; wakeUp(); });
@@ -416,6 +433,7 @@ function dropComp(cid) {
 
 function onCompDoc(cid, d) {
   if (!d || typeof d.s !== "string") return;
+  seeVer(d.app);
   const e = entry(cid);
   ensureRounds(cid);
   ensureTipps(cid);
@@ -471,6 +489,7 @@ function ensureTipps(cid) {
     // Früher bestätigt und jetzt weg: auf einem anderen Handy zurückgesetzt
     const days = new Set(games.map((g) => g.day));
     const removed = fromCache ? [] : [...e.days].filter((d) => !days.has(d));
+    removed.forEach((d) => e.dirty.delete(d));   // dort zurückgesetzt: nicht wieder hochladen
     if (fromCache) days.forEach((d) => e.days.add(d));
     else e.days = days;
     saveMeta();
@@ -546,9 +565,10 @@ async function doFlush(cid) {
   // Ein fremder Stand ist unterwegs zur App (sie spielt gerade etwas ab, evtl. pausiert im Hintergrund): erst danach hochladen.
   // Nie vorher, sonst würde der veraltete Stand im Speicher die Änderungen der anderen überschreiben.
   if (e.pendingS != null) return "wait";
+  if (outdated) return "outdated";
   const localS = sj(comp);
   const newRounds = comp.rounds.filter((r) => !e.rounds.has(r.id));
-  const newDays = (comp.tippArchive || []).filter((g) => !e.days.has(g.day));
+  const newDays = (comp.tippArchive || []).filter((g) => !e.days.has(g.day) || e.dirty.has(g.day));
   if (localS === e.base && !newRounds.length && !newDays.length) return "clean";
   const qFlag = e.quiet, sFlag = e.silent;
   const quiet = sFlag || qFlag;   // silent: der Aufrufer wartet und meldet selbst; quiet: automatische Änderung
@@ -563,6 +583,7 @@ async function doFlush(cid) {
       for (const g of newDays) oldDays.push(await tx.get(tipRef(g.day)));
       const snap = await tx.get(compRef(cid));
       const d = snap.exists() ? snap.data() : null;
+      if (d && typeof d.app === "string" && newerVer(d.app, appVer)) throw Object.assign(new Error("outdated"), { outdated: d.app });
       const rRev = d ? d.rev || 0 : 0;
       let payload = localS, merged = null;
       if (rRev !== baseRev) {
@@ -580,7 +601,7 @@ async function doFlush(cid) {
       }
       const wid = uid("w");
       myWids.add(wid);
-      tx.set(compRef(cid), { rev: rRev + 1, wid, by: DEVICE, at: Date.now(), name: comp.name, fca: !!comp.fca, createdAt: comp.createdAt || 0, s: payload });
+      tx.set(compRef(cid), { rev: rRev + 1, wid, by: DEVICE, at: Date.now(), name: comp.name, fca: !!comp.fca, createdAt: comp.createdAt || 0, app: appVer, s: payload });
       const now = Date.now();
       newRounds.forEach((r, i) => tx.set(ref("groups", code, "comps", cid, "rounds", r.id), { ord: now + i, r: JSON.stringify(r) }));
       newDays.forEach((g, i) => {
@@ -595,7 +616,7 @@ async function doFlush(cid) {
     e.base = res.payload;
     if (!res.merged) settle(e);
     newRounds.forEach((r) => e.rounds.add(r.id));
-    newDays.forEach((g) => e.days.add(g.day));
+    newDays.forEach((g) => { e.days.add(g.day); e.dirty.delete(g.day); });
     if (res.merged) {
       // Was in der Zwischenzeit hier noch dazukam, bleibt erhalten
       const now = findComp(cid);
@@ -607,6 +628,7 @@ async function doFlush(cid) {
     saveMeta();
     return "ok";
   } catch (err) {
+    if (err && err.outdated) { seeVer(err.outdated); return "outdated"; }
     if (err && err.conflict) {
       e.rev = err.d.rev || 0;
       e.base = stable(err.remote);
@@ -665,6 +687,16 @@ export function changed(cid, quiet) {
   report();
 }
 
+// Ein früheres Tippspiel wurde hier ergänzt (z. B. Ergebnis nachträglich geholt): noch einmal hochladen (wird mit dem Server vereint)
+export function archiveChanged(cid, day) {
+  if (!started || !root || root._placeholder) return;
+  const e = entry(cid);
+  e.dirty.add(day);   // eigene Liste: die Liste bestätigter Tage überschreibt der Server bei jeder Meldung
+  saveMeta();
+  schedule(cid);
+  report();
+}
+
 // Sofort hochladen und auf das Ergebnis warten (Drehen, Schießen): "ok", "conflict", "offline" oder "local"
 export async function commitNow(cid, ms = 6000) {
   if (!started) return "local";
@@ -696,7 +728,7 @@ export async function createGroup(appRoot) {
   const m = {};
   for (const c of appRoot.competitions) {
     const s = sj(c);
-    ops.push([r("comps", c.id), { rev: 1, wid: uid("w"), by: DEVICE, at: Date.now(), name: c.name, fca: !!c.fca, createdAt: c.createdAt || 0, s }]);
+    ops.push([r("comps", c.id), { rev: 1, wid: uid("w"), by: DEVICE, at: Date.now(), name: c.name, fca: !!c.fca, createdAt: c.createdAt || 0, app: appVer, s }]);
     c.rounds.forEach((x, i) => ops.push([r("comps", c.id, "rounds", x.id), { ord: i, r: JSON.stringify(x) }]));
     (c.tippArchive || []).forEach((g) => ops.push([r("comps", c.id, "tipps", g.day), { day: g.day, g: JSON.stringify({ ...g, seen: {} }) }]));
     m[c.id] = { rev: 1, base: s, rounds: c.rounds.map((x) => x.id), days: (c.tippArchive || []).map((g) => g.day) };
@@ -749,5 +781,6 @@ export function clearHistory(cid) {
   b.commit().catch(onErr);
   e.rounds = new Set();
   e.days = new Set();
+  e.dirty = new Set();
   saveMeta();
 }

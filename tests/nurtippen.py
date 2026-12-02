@@ -109,7 +109,7 @@ with sync_playwright() as p:
     head = A.locator("#stTable .tipp-table .tt-head").inner_text().replace("\n", " ") if A.locator("#stTable .tipp-table").count() else ""
     tab = A.locator("#stTable .tipp-table").inner_text().replace("\n", " ") if A.locator("#stTable .tipp-table").count() else ""
     check("Karte zeigt die Tipp-Tabelle mit „Richtig“", "RICHTIG" in head.upper() and "FELD" not in head.upper() and all(n in tab for n in ("Betzmeister", "Emilio", "Schubi")) and "Cousin" not in tab, tab)
-    A.locator("#stTable .st-more").click(); A.wait_for_timeout(400)
+    A.locator("#stTable .st-more", has_text="Tippstand öffnen").click(); A.wait_for_timeout(400)
     note = txt(A, "#tippNote")
     check("„Tippstand öffnen“: Live-Ticker läuft, keine Knöpfe zum Eintragen", vis(A, "#tippSheet") and A.locator(".tres-opts").count() == 0
           and A.locator(".tres-note", has_text="automatisch").count() == 3 and "automatisch" in note, note)
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     check("Karte zeigt die Auflösung", "FCA" in st and "von 3 richtig" in st, st)
     # 4) Umschalten auf „Saufen“: Rad zurück auf beiden Handys, jetzt werden Paten gelost
     check("Oben nur ein kleiner Knopf „Mit Saufen“", vis(A, "#wheelOnBtn") and not vis(A, "#modeSeg"))
-    A.click("#wheelOnBtn"); A.wait_for_timeout(1500)
+    A.click("#wheelOnBtn"); A.wait_for_timeout(200); A.click("#wheelOnBtn"); A.wait_for_timeout(1500)   # zweimal: Rückfrage
     B.wait_for_timeout(1500)
     seenA = []; close_reveals(A, seenA)
     check("A: Rad und „Saufen?“ wieder da", vis(A, "#wheel") and txt(A, "#cta") == "Saufen?" and vis(A, "#pot"), txt(A, "#cta"))
@@ -167,7 +167,7 @@ with sync_playwright() as p:
         g.match = null; g.locked = Date.now() - 600000; r.competitions[0].evening = {day: g.day, mode: 'tipp'}; localStorage.setItem('fca-bier-roulette:v1', JSON.stringify(r)); })()""")
     C.route("https://api.openligadb.de/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body="[]"))
     C.reload(); C.wait_for_timeout(1500); close_reveals(C, [])
-    C.locator("#stTable .st-more").click(); C.wait_for_timeout(400)
+    C.locator("#stTable .st-more", has_text="Tippstand öffnen").click(); C.wait_for_timeout(400)
     check("Ohne Live-Daten: Knöpfe zum Eintragen da", C.locator(".tres-opts").count() == 3, txt(C, "#tippNote"))
     print("Seitenfehler:", [e for e in errors if "Service Worker" not in e][:10])
     b.close()
