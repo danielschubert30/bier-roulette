@@ -179,6 +179,13 @@ button { touch-action: manipulation; }
 .mode-seg { display: flex; width: 100%; margin: 0 0 12px; }
 .mode-seg button { flex: 1; height: 44px; font-size: 16px; }
 .ticker[hidden] { display: none; }
+/* Gastrunde mit nur einem Gast: Text statt Rad (Wunsch 05.12.2026) */
+.stage-guest { gap: 10px; text-align: center; padding: 8px 12px; }
+.stage-guest .st-match { font-size: clamp(38px, 12vw, 56px); }
+.sg-sub { margin: 0; font-family: var(--font-label); font-weight: 600; font-size: 20px; color: var(--gold); }
+.sg-text { margin: 8px 0 0; max-width: 32ch; color: var(--chalk-2); font-size: 16px; line-height: 1.4; }
+.stage-note { margin: 0 0 6px; flex: none; text-align: center; color: var(--chalk-2); font-size: 14px; line-height: 1.3; }
+.stage-note[hidden], .stage-guest[hidden] { display: none; }
 /* Nur tippen: Karte statt Rad */
 .stage-tipp { justify-content: flex-start; gap: 8px; text-align: center; padding: 6px 2px 16px; overflow-y: auto; }
 .st-table { width: 100%; text-align: left; }

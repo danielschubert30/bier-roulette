@@ -27,8 +27,8 @@ eq("FCA trifft 12. (Heim)", ev({ goals: [[1, 0, 12]], end: [1, 0] }, 20), { firs
 eq("FCA trifft 12. (Auswärts)", ev({ fcaHome: false, goals: [[0, 1, 12]], end: [0, 1] }, 20), { first: "fca", early: "yes", half: null });
 eq("Gegner trifft 33. (FCA auswärts)", ev({ fcaHome: false, goals: [[1, 0, 33]], end: [1, 0] }, 40), { first: "opp", early: "no", half: null });
 eq("Tor genau in der 30.", ev({ goals: [[0, 1, 30]], end: [0, 1] }, 35), { first: "opp", early: "yes", half: null });
-eq("0:0 nach 41 Min: bis-30 noch offen (Puffer)", ev({ goals: [], end: [0, 0] }, 41), { first: null, early: null, half: null });
-eq("0:0 nach 42 Min: kein Tor bis 30", ev({ goals: [], end: [0, 0] }, 42), { first: null, early: "no", half: null });
+eq("0:0 nach 34 Min: bis-30 noch offen (Puffer)", ev({ goals: [], end: [0, 0] }, 34), { first: null, early: null, half: null });
+eq("0:0 nach 35 Min: kein Tor bis 30", ev({ goals: [], end: [0, 0] }, 35), { first: null, early: "no", half: null });
 eq("Halbzeit 1:0 eingetragen, 51 Min: noch offen (Nachspielzeit)", ev({ goals: [[1, 0, 38]], half: [1, 0], end: [1, 0] }, 51), { first: "fca", early: "no", half: null });
 eq("Halbzeit 1:0 eingetragen, 60 Min", ev({ goals: [[1, 0, 38]], half: [1, 0], end: [1, 0] }, 60), { first: "fca", early: "no", half: "yes" });
 eq("22.11. Mainz: Platzhalter 0:0 bei 2:0 nach 51 Min", ev({ goals: [[1, 0, 19], [2, 0, 36]], half: [0, 0], end: [2, 0] }, 51), { first: "fca", early: "yes", half: null });
@@ -38,7 +38,7 @@ eq("Platzhalter bleibt falsch: nach 75 Min aus den Toren", ev({ goals: [[1, 0, 1
 eq("Halbzeit höher als der Spielstand: nicht genommen", ev({ goals: [], half: [1, 0], end: [0, 0] }, 65), { first: null, early: "no", half: null });
 eq("Auswärts: Halbzeit 0:1 = FCA führt", ev({ fcaHome: false, goals: [[0, 1, 40]], half: [0, 1], end: [0, 1] }, 62), { first: "fca", early: "no", half: "yes" });
 eq("Halbzeit 1:1 = Nein", ev({ goals: [[1, 0, 10], [1, 1, 40]], half: [1, 1], end: [1, 1] }, 62), { first: "fca", early: "yes", half: "no" });
-eq("Halbzeit-Eintrag vor 60 Min ignoriert", ev({ goals: [], half: [0, 0], end: [0, 0] }, 55), { first: null, early: "no", half: null });
+eq("Halbzeit-Eintrag vor 55 Min ignoriert", ev({ goals: [], half: [0, 0], end: [0, 0] }, 54), { first: null, early: "no", half: null });
 eq("Ohne Halbzeiteintrag: aus Toren nach 75 Min", ev({ fcaHome: false, goals: [[0, 1, 44], [1, 1, 70]], end: [1, 1] }, 76), { first: "fca", early: "no", half: "yes" });
 eq("Tor ohne Einzeldaten: Stand 0:1 (FCA auswärts) reicht für 1. Tor", ev({ fcaHome: false, goals: [], end: [0, 1] }, 50), { first: "fca", early: null, half: null });
 eq("Abpfiff 0:0: Frage 1 zählt nicht", ev({ goals: [], half: [0, 0], end: [0, 0], finished: true }, 115), { first: "void", early: "no", half: "no" });

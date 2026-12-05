@@ -61,6 +61,7 @@ export function newCompetition(name, fca, players) {
     pending: [],          // Runden mit verschobenem Finale
     debts: [],            // Bierschulden von Fehlenden
     presence: null,       // { day: "JJJJ-MM-TT", ids: [...] } – wer an diesem Abend da ist
+    presenceLog: {},      // { "JJJJ-MM-TT": [ids] } – wer an früheren Abenden da war (für den Bier-Saldo, seit 1.13.0)
     tipp: null,           // Tippspiel des Abends (siehe js/tipp.js)
     jokers: [],           // Joker für den Tippkönig je 5 Spiele (siehe js/tipp.js, jokerAwards)
     evening: null,        // {day, mode: spin|tipp}: heute saufen oder nur tippen (von Hand gesetzt)
@@ -95,7 +96,9 @@ export function normRound(r) {
     .filter((k) => k && potIds.has(k.id) && isFinite(k.at))
     .map((k) => ({
       id: k.id, at: Number(k.at), absent: k.absent === true,
-      beers: posInt(k.beers), debtId: ID.test(String(k.debtId || "")) ? String(k.debtId) : null
+      beers: posInt(k.beers), debtId: ID.test(String(k.debtId || "")) ? String(k.debtId) : null,
+      // free = letzter Gast in der Gastrunde: ist durch, holt kein Bier (Gastsieg, seit 1.13.0)
+      ...(k.free === true ? { free: true } : {})
     }));
   let final = null;
   if (r.final && potIds.has(r.final.a) && potIds.has(r.final.b)) {
@@ -163,6 +166,12 @@ export function normComp(raw, fallbackName, fallbackFca) {
   c.debts = (Array.isArray(raw.debts) ? raw.debts : []).map(normDebt).filter(Boolean);
   if (raw.presence && typeof raw.presence.day === "string" && Array.isArray(raw.presence.ids)) {
     c.presence = { day: raw.presence.day, ids: raw.presence.ids.filter((id) => ID.test(String(id))).map(String) };
+  }
+  c.presenceLog = {};
+  if (raw.presenceLog && typeof raw.presenceLog === "object") {
+    for (const [d, ids] of Object.entries(raw.presenceLog)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Array.isArray(ids)) c.presenceLog[d] = ids.filter((id) => ID.test(String(id))).map(String);
+    }
   }
   c.tipp = normGame(raw.tipp);
   const ev = raw.evening;

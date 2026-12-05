@@ -9,7 +9,8 @@ export const STEP = 0.2;                // Feldänderung pro Frage
 export const MIN_W = 0.2;               // kleinstes Feld (nie ganz weg)
 export const LOCK_GRACE = 3 * 60000;    // getippt werden darf bis 3 Minuten nach Anpfiff
 export const JOKER_EVERY = 5;           // je 5 Tippspiele einer Saison ein Joker für den Besten
-export const HALF_AFTER = 60;           // Halbzeit-Frage frühestens 60 Minuten nach Anpfiff auswerten
+export const HALF_AFTER = 55;           // Halbzeit-Frage frühestens 55 Minuten nach Anpfiff (in der Pause; bis 1.12 60 Minuten)
+export const EARLY_AFTER = 35;          // „Kein Tor bis zur 30.“ frühestens 35 Minuten nach Anpfiff (bis 1.12 42 Minuten)
 export const API = "https://api.openligadb.de";
 export const LEAGUES = ["bl1", "bl2", "dfb"];  // hier wird das heutige FCA-Spiel gesucht (dfb = DFB-Pokal, falls OpenLigaDB es führt)
 const FCA_ID = 95;                      // FC Augsburg in OpenLigaDB
@@ -325,10 +326,10 @@ export function evaluate(m, now) {
   // Tor bis zur 30. Minute (egal welches Team)
   if (goals.some((g) => known(g) && g.min <= 30)) out.early = "yes";
   else if (g1 && known(g1) && g1.min > 30) out.early = "no";
-  else if (total === 0 && (after(42) || m.finished)) out.early = "no";
+  else if (total === 0 && (after(EARLY_AFTER) || m.finished)) out.early = "no";
 
   // Führt der FCA zur Halbzeit? Unentschieden heißt Nein.
-  // Erst eine Stunde nach Anpfiff: Dann ist die erste Halbzeit auch mit langer Nachspielzeit sicher vorbei.
+  // Erst 55 Minuten nach Anpfiff (Wunsch 05.12.2026, vorher 60): Dann ist die erste Halbzeit auch mit Nachspielzeit vorbei.
   // Der Halbzeitstand zählt nur, wenn er zu den Toren passt. Bei OpenLigaDB steht dort bis zum Pausenpfiff
   // teils ein Platzhalter (22.11.2026 gegen Mainz: 50 Minuten nach Anpfiff noch „kein Vorsprung“, richtig war 2:0).
   if (after(HALF_AFTER) || m.finished) {

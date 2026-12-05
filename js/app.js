@@ -6,7 +6,7 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.12.0";
+const APP_VERSION = "1.13.0";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -17,6 +17,7 @@ const els = {
   roundNo: $("roundNo"), roundState: $("roundState"), undoBtn: $("undoBtn"), presenceBtn: $("presenceBtn"),
   pot: $("pot"), notices: $("notices"),
   stageWheel: $("stageWheel"), stageFinal: $("stageFinal"), stageChamp: $("stageChamp"),
+  stageGuest: $("stageGuest"), sgName: $("sgName"), sgText: $("sgText"), stageNote: $("stageNote"),
   wheel: $("wheel"), goal: $("goal"), goalBox: $("goalBox"), score: $("score"), finalCall: $("finalCall"), finalDecide: $("finalDecide"),
   champName: $("champName"), champMeta: $("champMeta"), champQuip: $("champQuip"), champOrder: $("champOrder"),
   ticker: $("ticker"), tickerLabel: $("tickerLabel"), tickerText: $("tickerText"),
@@ -219,6 +220,37 @@ const finalDue = (r) => !r.final && remainingRegs(r).length <= 2 && remainingGue
 function wheelList(r) {
   return isGuestRound(r) ? remainingGuests(r) : remaining(r);
 }
+// Gastrunde mit nur einem Gast: kein Rad. Er hat nicht verloren, deshalb holt er kein Bier: „Gastsieg“, dann Finale
+// (Wunsch 05.12.2026: allein drehen ist planlos, und Bier holen ohne zu verlieren ist blöd)
+const soloGuest = (r) => (r && !r.final && isGuestRound(r) && remainingGuests(r).length === 1 ? remainingGuests(r)[0] : null);
+// Wer spielt das Finale? Für den Text in der Gastrunde
+function finalistsLine(r) {
+  const regs = remainingRegs(r);
+  if (regs.length < 2) return "";
+  const away = regs.filter((p) => !isPresent(p.id));
+  let t = `Danach Elfmeterschießen: ${regs[0].name} gegen ${regs[1].name}.`;
+  if (away.length === 1) t += ` ${away[0].name} fehlt heute, dann wird das Finale nachgeholt oder kampflos gewertet.`;
+  if (away.length === 2) t += " Beide fehlen heute, dann wird das Finale nachgeholt.";
+  return t;
+}
+function renderGuestStage(mode) {
+  const r = state.round;
+  const solo = mode === "spin" ? soloGuest(r) : null;
+  const guestRound = mode === "spin" && r && !r.final && isGuestRound(r);
+  els.stageGuest.hidden = !solo;
+  if (solo) {
+    els.stageWheel.hidden = true;
+    els.sgName.textContent = solo.name;
+    els.sgName.style.color = solo.color;
+    els.sgText.textContent = "Gäste spielen kein Finale. Wer als Gast bis zum Schluss übrig bleibt, holt kein Bier und bekommt einen Gastsieg. " + finalistsLine(r);
+    requestAnimationFrame(() => fitText(els.sgName, 56, 28));
+  }
+  els.stageNote.hidden = !(guestRound && !solo);
+  if (guestRound && !solo) {
+    const regs = remainingRegs(r);
+    els.stageNote.textContent = regs.length === 2 ? `Gastrunde: Erst die Gäste. Finale: ${regs[0].name} gegen ${regs[1].name}.` : "Gastrunde: Erst die Gäste, das Finale bleibt unter Stammspielern.";
+  }
+}
 // Gäste stehen nur im Topf, solange sie an diesem Abend da sind
 function syncRoundMembers() {
   const r = state.round;
@@ -308,7 +340,7 @@ function infoOf(id, round) {
 function duties(rounds) {
   const ev = [];
   for (const r of rounds) {
-    for (const k of r.picks) ev.push({ id: k.id, at: k.at, absent: k.absent });
+    for (const k of r.picks) if (!k.free) ev.push({ id: k.id, at: k.at, absent: k.absent });
     if (r.final && r.final.loser) ev.push({ id: r.final.loser, at: r.final.endedAt || r.startedAt, absent: r.final.forfeit });
   }
   return ev;
@@ -317,11 +349,11 @@ function duties(rounds) {
 function fetchRecords() {
   const rec = [];
   for (const r of allRoundsAll()) {
-    for (const k of r.picks) if (!k.absent && k.beers) rec.push({ id: k.id, at: k.at, beers: k.beers });
+    for (const k of r.picks) if (!k.absent && !k.free && k.beers) rec.push({ id: k.id, at: k.at, beers: k.beers, round: r });
     const f = r.final;
-    if (f && f.loser && !f.forfeit && f.beers) rec.push({ id: f.loser, at: f.endedAt, beers: f.beers });
+    if (f && f.loser && !f.forfeit && f.beers) rec.push({ id: f.loser, at: f.endedAt, beers: f.beers, round: r });
   }
-  for (const d of state.debts) if (d.settledAt && d.beers) rec.push({ id: d.playerId, at: d.settledAt, beers: d.beers });
+  for (const d of state.debts) if (d.settledAt && d.beers) rec.push({ id: d.playerId, at: d.settledAt, beers: d.beers, round: roundAt(d.settledAt) });
   return rec;
 }
 function champion() {
@@ -451,7 +483,7 @@ function tickerFor(mode) {
   if (mode === "spin") {
     const r = state.round;
     const list = wheelList(r);
-    const no = r.picks.filter((k) => !k.absent).length + 1;
+    const no = r.picks.filter((k) => !k.absent && !k.free).length + 1;
     if (isGuestRound(r)) {
       return { label: `Gastrunde · Bier Nr. ${no}`, text: "Nur noch die Gäste sind auf dem Rad. Das Finale bleibt unter Stammspielern." };
     }
@@ -519,6 +551,7 @@ async function onCta() {
     return;
   }
   if (viewMode() !== "spin") { renderAll(true); return; }
+  if (soloGuest(state.round)) { await guestThrough(); return; }
   await spin();
 }
 
@@ -558,16 +591,31 @@ function dropPick(rec) {
   persist();
   return true;
 }
+// Letzter Gast ist durch: als Ziehung ohne Bier eintragen (free), dann startet das Finale
+async function guestThrough() {
+  const r = state.round;
+  const g = soloGuest(r);
+  if (!g || ui.spinning) return;
+  r.picks.push({ id: g.id, at: Date.now(), absent: false, beers: null, debtId: null, free: true });
+  persist();
+  if (GROUP) {
+    const res = await SYNC.commitNow(state.id, 5000);
+    if (res === "conflict") { toast("Ein anderes Handy war schneller."); renderAll(true); return; }
+  }
+  toast(`${g.name} ist durch: Gastsieg, kein Bier.`);
+  renderAll(true);
+}
 async function spin() {
   if (!els.revealSheet.hidden || !els.tippSheet.hidden || ui.remoteBusy || ui.spinning) return;
   const r = state.round;
   syncWheel(false);
+  const solo = !!soloGuest(r) && wheel.players.length === 1;   // nur ein Gast: nichts zu drehen
   ui.spinning = true;
   ui.cancelled = false;
-  ui.cancelOpen = true;
+  ui.cancelOpen = !solo;
   els.cancelSpin.style.setProperty("--cancel-ms", CANCEL_MS + "ms");
-  showCancel(true);
-  const cancelTimer = setTimeout(() => { ui.cancelOpen = false; showCancel(false); }, CANCEL_MS);
+  if (!solo) showCancel(true);
+  const cancelTimer = solo ? null : setTimeout(() => { ui.cancelOpen = false; showCancel(false); }, CANCEL_MS);
   const aborted = (rec) => {
     clearTimeout(cancelTimer);
     showCancel(false);
@@ -606,13 +654,13 @@ async function spin() {
   }
   if (ui.cancelled) { aborted(rec); return; }
   setTicker(line.label, line.text);
-  const swap = reduceMotion ? null : setTimeout(() => {
+  const swap = reduceMotion || solo ? null : setTimeout(() => {
     if (!ui.spinning) return;
     const l = spinLine();
     setTicker(l.label, l.text);
   }, 2900);
   renderNotices();
-  const landed = await wheel.spinTo(idx, {
+  const landed = solo ? idx : await wheel.spinTo(idx, {
     rnd: rand,
     duration: reduceMotion ? 1100 : 5200 + rand() * 900,
     turns: reduceMotion ? 1 : 6 + Math.floor(rand() * 3),
@@ -1010,7 +1058,7 @@ function renderChrome() {
 
   let stateText = "";
   if (mode === "idle") stateText = `${activePlayers().length + presentGuests().length} im Topf`;
-  else if (mode === "spin") stateText = isGuestRound(r) ? "Gastrunde" : `Bier Nr. ${r.picks.filter((k) => !k.absent && k !== ui.hidePick).length + 1}`;
+  else if (mode === "spin") stateText = isGuestRound(r) ? "Gastrunde" : `Bier Nr. ${r.picks.filter((k) => !k.absent && !k.free && k !== ui.hidePick).length + 1}`;
   else if (mode === "final") stateText = "Finale";
   else stateText = "Entschieden";
   els.roundState.textContent = stateText;
@@ -1047,7 +1095,8 @@ function renderChrome() {
     els.cta.classList.add("is-gold");
     els.cta.disabled = ui.shooting;
   } else {
-    els.cta.textContent = "Saufen?";
+    const solo = mode === "spin" ? soloGuest(state.round) : null;
+    els.cta.textContent = solo ? "Weiter zum Finale" : "Saufen?";
     els.cta.classList.remove("is-gold");
     els.cta.disabled = ui.spinning;
   }
@@ -1190,7 +1239,7 @@ function renderChampion() {
     ? `Titel Nr. ${titlesOf(f.winner)} · kampflos, ${l.name} fehlte`
     : `Titel Nr. ${titlesOf(f.winner)} · ${SO.scoreLine(f)} im Elfmeterschießen gegen ${l.name}`;
   els.champQuip.textContent = CHAMPION_QUIPS[hash(r.id) % CHAMPION_QUIPS.length];
-  const holers = r.picks.map((k) => infoOf(k.id, r).name + (k.absent ? " (Schuld)" : ""))
+  const holers = r.picks.filter((k) => !k.free).map((k) => infoOf(k.id, r).name + (k.absent ? " (Schuld)" : ""))
     .concat([l.name + (f.forfeit ? " (Schuld)" : "")]);
   els.champOrder.textContent = "Bierholer dieser Runde: " + holers.map((n, i) => `${i + 1}. ${n}`).join(", ");
   els.stageChamp.classList.toggle("is-new", ui.newChamp);
@@ -1198,6 +1247,7 @@ function renderChampion() {
 }
 
 function renderGame(animate) {
+  if (logPresence()) persist(true);
   ensureTipGame();
   ensurePatrons();
   ensureJokers();
@@ -1215,6 +1265,7 @@ function renderGame(animate) {
     mode = "final";
   }
   els.stageWheel.hidden = !(mode === "idle" || mode === "spin");
+  renderGuestStage(mode);
   els.stageFinal.hidden = mode !== "final";
   els.stageChamp.hidden = mode !== "champ";
   if (mode === "idle" || mode === "spin") syncWheel(animate);
@@ -1341,6 +1392,7 @@ function renderModeSeg() {
 function renderTippOnly() {
   const g = tipGame();
   els.stageWheel.hidden = true;
+  els.stageGuest.hidden = true;
   els.stageFinal.hidden = true;
   els.stageChamp.hidden = true;
   els.stageTipp.hidden = false;
@@ -1490,6 +1542,7 @@ function closePresence(apply) {
   if (apply) {
     const ids = [...els.presenceList.querySelectorAll("input:checked")].map((x) => x.value);
     state.presence = { day: todayKey(), ids };
+    logPresence();
     persist();
   }
   els.presenceSheet.hidden = true;
@@ -1516,7 +1569,12 @@ function computeTable() {
   };
   let roundsDone = 0, got = 0, first = null;
   for (const r of allRoundsAll()) {
-    for (const k of r.picks) if (k.at >= t) { entry(k.id, r).got++; got++; }
+    for (const k of r.picks) {
+      if (k.at < t) continue;
+      if (k.free) { entry(k.id, r).titles++; continue; }   // Gastsieg zählt bei Gästen als Titel
+      entry(k.id, r).got++;
+      got++;
+    }
     const f = r.final;
     if (f && f.winner && (f.endedAt || 0) >= t) {
       roundsDone++;
@@ -1531,21 +1589,83 @@ function computeTable() {
   const rows = [...map.values()].sort((a, b) => b.got - a.got || a.titles - b.titles || a.name.localeCompare(b.name, "de"));
   return { rows, roundsDone, got, first };
 }
+// Anwesenheit je Abend für den Bier-Saldo merken (Wunsch 05.12.2026: wer fehlt, bekommt kein Bier).
+// Der letzte Stand des Abends gilt, so zählt auch eine spätere Korrektur (Emilio wurde am 05.12. erst später als fehlend eingetragen).
+function logPresence() {
+  const p = state.presence;
+  if (!p || !p.day) return false;
+  const log = state.presenceLog || (state.presenceLog = {});
+  const ids = [...new Set(p.ids)].sort();
+  if (JSON.stringify(log[p.day] || null) === JSON.stringify(ids)) return false;
+  log[p.day] = ids;
+  const keys = Object.keys(log).sort();
+  while (keys.length > 400) delete log[keys.shift()];
+  return true;
+}
+function dayKeyOf(ts) {
+  const d = new Date(dayStart(ts));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+// Wer hat dieses Bier bekommen? Gemerkte Anwesenheit des Abends; für Abende davor: alle Stammspieler der Runde
+// außer denen, die an dem Abend als fehlend gezogen wurden, dazu Gäste, die an dem Abend dran waren.
+function recipientsMaker() {
+  const byDay = new Map();
+  for (const r of allRoundsAll()) {
+    for (const k of r.picks) {
+      const d = dayKeyOf(k.at);
+      if (!byDay.has(d)) byDay.set(d, { absent: new Set(), guests: new Set() });
+      const e = byDay.get(d);
+      if (k.absent) e.absent.add(k.id);
+      else if ((r.pot.find((p) => p.id === k.id) || {}).guest) e.guests.add(k.id);
+    }
+    const f = r.final;
+    if (f && f.forfeit && f.loser && f.endedAt) {
+      const d = dayKeyOf(f.endedAt);
+      if (!byDay.has(d)) byDay.set(d, { absent: new Set(), guests: new Set() });
+      byDay.get(d).absent.add(f.loser);
+    }
+  }
+  return (x) => {
+    const day = dayKeyOf(x.at);
+    const log = state.presenceLog && state.presenceLog[day];
+    const ids = new Set();
+    if (log && log.length) log.forEach((id) => ids.add(id));
+    else {
+      const e = byDay.get(day) || { absent: new Set(), guests: new Set() };
+      const base = x.round ? x.round.pot : activePlayers();
+      for (const p of base) if (!p.guest && !e.absent.has(p.id)) ids.add(p.id);
+      e.guests.forEach((id) => ids.add(id));
+    }
+    ids.add(x.id);   // wer holt, ist da
+    return [...ids];
+  };
+}
+function roundAt(ts) {
+  return allRoundsAll().find((r) => r.startedAt <= ts && !(r.final && r.final.endedAt && r.final.endedAt < ts)) || state.round;
+}
 function computeSaldo(start) {
   const end = seasonEndOf(start);
   const rec = fetchRecords().filter((x) => x.at >= start && x.at < end);
   if (!rec.length) return null;
-  const total = rec.reduce((s, x) => s + x.beers, 0);
-  const avg = total / rec.length;
+  const who = recipientsMaker();
   const map = new Map();
+  const row = (id) => {
+    if (!map.has(id)) { const i = infoOf(id); map.set(id, { id, name: i.name, color: i.color, guest: !!i.guest, given: 0, got: 0, count: 0 }); }
+    return map.get(id);
+  };
+  let total = 0;
   for (const x of rec) {
-    if (!map.has(x.id)) { const i = infoOf(x.id); map.set(x.id, { id: x.id, name: i.name, color: i.color, guest: !!i.guest, beers: 0, count: 0 }); }
-    const e = map.get(x.id);
-    e.beers += x.beers;
+    const ids = who(x);
+    const e = row(x.id);
+    e.given += ids.length;
     e.count++;
+    total += ids.length;
+    for (const id of ids) row(id).got++;
   }
-  const rows = [...map.values()].map((e) => ({ ...e, soll: avg * e.count, diff: e.beers - avg * e.count }))
-    .sort((a, b) => b.diff - a.diff);
+  const avg = total / rec.length;
+  // Saldo = ausgegeben minus bekommen. Wer fehlt, bekommt nichts.
+  const rows = [...map.values()].map((e) => ({ ...e, diff: e.given - e.got }))
+    .sort((a, b) => b.diff - a.diff || a.name.localeCompare(b.name, "de"));
   // Ausgleich: wer im Minus ist, gibt denen im Plus Bier aus (gerundet auf ganze Biere)
   const cred = rows.filter((r) => r.diff > 0.05).map((r) => ({ r, left: r.diff }));
   const debt = rows.filter((r) => r.diff < -0.05).map((r) => ({ r, left: -r.diff })).sort((a, b) => b.left - a.left);
@@ -1747,15 +1867,15 @@ function renderSaldo() {
     els.saldo.append(h("p", "empty", "In dieser Saison wurde noch kein Bier geholt."));
     return;
   }
-  els.saldo.append(h("p", "caption", `Im Schnitt ${nf1.format(res.avg)} Bier pro Runde (${res.count}× geholt). Wer bei einer kleinen Runde dran war, steht im Minus und gleicht am Saisonende aus.`));
+  els.saldo.append(h("p", "caption", `Geholt: Biere, die du für alle geholt hast. Bekommen: Biere, die du bekommen hast, wenn du da warst. Wer fehlt, bekommt nichts. Im Schnitt ${nf1.format(res.avg)} Bier pro Runde (${res.count}× geholt).`));
   const t = h("div", "table");
   const head = h("div", "s-head");
-  ["Spieler", "Biere", "Soll", "Saldo"].forEach((x) => head.append(h("span", null, x)));
+  ["Spieler", "Geholt", "Bekommen", "Saldo"].forEach((x) => head.append(h("span", null, x)));
   t.append(head);
   for (const r of res.rows) {
     const row = h("div", "s-row");
     const sign = Math.abs(r.diff) < 0.05 ? "±0,0" : (r.diff > 0 ? "+" : "−") + nf1.format(Math.abs(r.diff));
-    row.append(whoCell(r), h("span", "num", String(r.beers)), h("span", "num", nf1.format(r.soll)),
+    row.append(whoCell(r), h("span", "num", String(r.given)), h("span", "num", String(r.got)),
       h("span", "num " + (r.diff > 0.05 ? "plus" : r.diff < -0.05 ? "minus" : ""), sign));
     t.append(row);
   }
@@ -1853,9 +1973,10 @@ function renderSquad() {
   const nameCell = (p) => {
     const got = ev.filter((e) => e.id === p.id).length;
     const titles = titlesOf(p.id);
+    const wins = p.guest ? allRoundsAll().reduce((n, r) => n + r.picks.filter((k) => k.free && k.id === p.id).length, 0) : 0;
     const debts = openDebts().filter((d) => d.playerId === p.id).length;
     const name = h("div", "player-name", p.name);
-    name.append(h("span", "player-meta", `${got}× dran` + (p.guest ? "" : ` · ${titles} Titel`) + (debts ? ` · ${debts} offene Schuld` : "")));
+    name.append(h("span", "player-meta", `${got}× dran` + (p.guest ? (wins ? ` · ${wins} ${wins === 1 ? "Gastsieg" : "Gastsiege"}` : "") : ` · ${titles} Titel`) + (debts ? ` · ${debts} offene Schuld` : "")));
     return name;
   };
 
@@ -2014,7 +2135,7 @@ function shortDur(ms) {
 function beerLog(from = 0) {
   const out = [];
   for (const r of allRoundsAll()) {
-    for (const k of r.picks) if (!k.absent && k.at >= from) out.push({ id: k.id, at: k.at });
+    for (const k of r.picks) if (!k.absent && !k.free && k.at >= from) out.push({ id: k.id, at: k.at });
     const f = r.final;
     if (f && f.loser && !f.forfeit && f.endedAt && f.endedAt >= from) out.push({ id: f.loser, at: f.endedAt });
   }
@@ -2795,7 +2916,7 @@ function renderTipLive(g) {
       }
     } else if (!manualAllowed(g)) {
       top.append(h("span", "tres-v is-open", "offen"));
-      box.append(h("p", "tres-note", q.id === "half" ? "Kommt automatisch vom Live-Ticker, etwa eine Stunde nach Anpfiff." : "Kommt automatisch vom Live-Ticker."));
+      box.append(h("p", "tres-note", q.id === "half" ? "Kommt automatisch vom Live-Ticker, in der Halbzeitpause." : "Kommt automatisch vom Live-Ticker."));
     } else {
       top.append(h("span", "tres-v is-open", "offen"));
       const row = h("div", "tres-opts");
@@ -2807,7 +2928,7 @@ function renderTipLive(g) {
       }
       box.append(row);
       if (later) box.append(h("p", "tres-note", MANUAL_LATER[q.id]));
-      else if (q.id === "half" && g.match && g.match.id) box.append(h("p", "tres-note", "Live-Daten erst eine Stunde nach Anpfiff (wegen Nachspielzeit). Schneller: Pausenstand hier antippen."));
+      else if (q.id === "half" && g.match && g.match.id) box.append(h("p", "tres-note", "Live-Daten erst in der Halbzeitpause (wegen Nachspielzeit). Schneller: Pausenstand hier antippen."));
     }
     list.append(box);
   });
@@ -3241,6 +3362,8 @@ async function applyRemote({ c, shared, info }) {
     return;
   }
   const ev = remoteEvents({ round: state.round, pending: state.pending }, shared);
+  const through = ev.pick && ev.pick.free ? ev.pick : null;   // letzter Gast ist durch: kein Dreh
+  if (through) delete ev.pick;
   // Joker auf einem anderen Handy eingesetzt
   const usedNow = (shared.jokers || []).filter((j) => j.usedAt && (state.jokers || []).some((o) => o.id === j.id && !o.usedAt));
   if (usedNow.length) {
@@ -3254,6 +3377,7 @@ async function applyRemote({ c, shared, info }) {
     toast("Der Dreh wurde zurückgenommen.");
   }
   const watching = ui.tab === "game" && document.visibilityState === "visible" && !otherSheetOpen();
+  if (through) toast(`${infoOf(through.id).name} ist durch: Gastsieg, kein Bier.`);
   if (ev.pick && watching) {
     await remoteSpin(ev.pick, shared);
   } else if (ev.shot && watching) {
@@ -3325,6 +3449,7 @@ async function remoteShot(ev, shared) {
   ui.champRoundId = null;
   if (ev.pending) ui.playingId = ev.roundId;
   els.stageWheel.hidden = true;
+  els.stageGuest.hidden = true;
   els.stageChamp.hidden = true;
   els.stageFinal.hidden = false;
   els.ctaZone.hidden = true;
