@@ -15,7 +15,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Vor dem ersten Dreh eines Abends fragt die App, wer da ist.
 - Wer fehlt, bleibt im Topf. Wird er gezogen, fliegt er raus und schuldet eine Runde, die er beim nächsten Mal einlöst.
 - Fehlt ein Finalist, entscheidet ihr: Finale nachholen oder kampflos.
-- Der Bier-Saldo zählt über die Saison, wie viele Biere jeder ausgegeben und bekommen hat. Wer fehlt, bekommt an dem Abend nichts. Im Plus heißt: hat mehr ausgegeben als bekommen.
+- Der Bier-Saldo gleicht über die Saison nur aus, was nichts mit dem Spiel zu tun hat: wer für viele oder wenige Leute geholt hat, und wer an einem Abend gefehlt und deshalb Biere verpasst hat. Wer öfter holen musste, hat verloren, das bleibt.
 - Gastrunde: Sind nur noch zwei Stammspieler übrig, kommen erst die Gäste dran (die beiden spielen das Finale). Der letzte Gast holt kein Bier, er ist durch und bekommt einen Gastsieg.
 
 ## Meisterschaften und Admin

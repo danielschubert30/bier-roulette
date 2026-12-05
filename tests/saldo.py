@@ -12,7 +12,7 @@ def check(name, ok, info=""):
 
 with sync_playwright() as p:
     b = p.chromium.launch(**({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {}), args=["--no-sandbox"])
-    ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, reduced_motion="reduce", service_workers="block")
+    ctx = b.new_context(viewport={"width": int(os.environ.get("W", "390")), "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, reduced_motion="reduce", service_workers="block")
     ctx.route("https://api.openligadb.de/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body="[]"))
     pg = ctx.new_page()
     errors = []
@@ -47,18 +47,23 @@ with sync_playwright() as p:
     rows = {}
     for r in pg.locator("#saldo .s-row").all():
         cells = [c.strip() for c in r.inner_text().split("\n") if c.strip()]
-        rows[cells[0]] = cells[1:]
+        rows[" ".join(cells[:-3])] = cells[-3:]
     print(rows)
-    # Abend 1 (ohne Liste): Anton und Berta holen je 5 für Anton, Berta, Carl, Emil, Fritz (Dora fehlt).
-    # Abend 2 (Liste ohne Emil und Fritz): Carl, Gustl und Dora (Schuld) holen je 5 für Anton, Berta, Carl, Dora, Gustl.
-    exp = {"Anton": ["5", "5", "±0,0"], "Berta": ["5", "5", "±0,0"], "Carl": ["5", "5", "±0,0"], "Dora": ["5", "3", "+2,0"], "Gustl": ["5", "3", "+2,0"],
-           "Emil": ["0", "2", "−2,0"], "Fritz": ["0", "2", "−2,0"]}
+    # Abend 1 (ohne Liste): Anton und Berta holen je 5 (Dora fehlt: volle Runde 6). Abend 2 (Liste ohne Emil und Fritz):
+    # Carl, Gustl und Dora (Schuld) holen je 5 (volle Runde 7). Schnitt 6,6. Verpasst: Dora 2, Emil 3, Fritz 3.
+    # Saldo = geholt − 6,6 × Anzahl + verpasst.
+    exp = {"Anton": ["5", "6,6", "−1,6"], "Berta": ["5", "6,6", "−1,6"], "Carl": ["5", "6,6", "−1,6"], "Dora": ["5", "6,6", "+0,4"], "Gustl": ["5", "6,6", "−1,6"],
+           "Emil": ["0", "0,0", "+3,0"], "Fritz": ["0", "0,0", "+3,0"]}
     ok = all(any(k.upper() in n.upper() for n in rows) for k in exp)
     for k, v in exp.items():
         got = next((rows[n] for n in rows if k.upper() in n.upper()), None)
-        check(f"{k}: geholt {v[0]}, bekommen {v[1]}, Saldo {v[2]}", got == v, str(got))
+        check(f"{k}: geholt {v[0]}, Soll {v[1]}, Saldo {v[2]}", got == v, str(got))
     head = pg.locator("#saldo .s-head").inner_text().replace("\n", " ")
-    check("Spalten Geholt / Bekommen / Saldo", "GEHOLT" in head.upper() and "BEKOMMEN" in head.upper(), head)
+    check("Spalten Geholt / Soll / Saldo", "GEHOLT" in head.upper() and "SOLL" in head.upper(), head)
+    names = " | ".join(rows.keys())
+    check("Verpasste Biere stehen am Namen", "2 verpasst" in names and "3 verpasst" in names, names)
+    champ = next((rows[n] for n in rows if "ANTON" in n.upper()), None)
+    pg.locator("#saldo").scroll_into_view_if_needed(); pg.locator("#saldo").screenshot(path=os.path.join(__import__("tempfile").gettempdir(), "saldo.png"))
     print("Seitenfehler:", errors[:5])
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")

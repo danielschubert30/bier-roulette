@@ -6,7 +6,7 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.13.0";
+const APP_VERSION = "1.13.1";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1606,8 +1606,8 @@ function dayKeyOf(ts) {
   const d = new Date(dayStart(ts));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-// Wer hat dieses Bier bekommen? Gemerkte Anwesenheit des Abends; für Abende davor: alle Stammspieler der Runde
-// außer denen, die an dem Abend als fehlend gezogen wurden, dazu Gäste, die an dem Abend dran waren.
+// Wer war bei diesem Bier da, wer aus der Runde fehlte? Gemerkte Anwesenheit des Abends; für Abende davor: alle Stammspieler
+// der Runde außer denen, die an dem Abend als fehlend gezogen wurden, dazu Gäste, die an dem Abend dran waren.
 function recipientsMaker() {
   const byDay = new Map();
   for (const r of allRoundsAll()) {
@@ -1628,16 +1628,17 @@ function recipientsMaker() {
   return (x) => {
     const day = dayKeyOf(x.at);
     const log = state.presenceLog && state.presenceLog[day];
+    const base = x.round ? x.round.pot : activePlayers();
     const ids = new Set();
     if (log && log.length) log.forEach((id) => ids.add(id));
     else {
       const e = byDay.get(day) || { absent: new Set(), guests: new Set() };
-      const base = x.round ? x.round.pot : activePlayers();
       for (const p of base) if (!p.guest && !e.absent.has(p.id)) ids.add(p.id);
       e.guests.forEach((id) => ids.add(id));
     }
     ids.add(x.id);   // wer holt, ist da
-    return [...ids];
+    const absent = base.filter((p) => !p.guest && !ids.has(p.id)).map((p) => p.id);
+    return { ids: [...ids], absent };
   };
 }
 function roundAt(ts) {
@@ -1647,24 +1648,30 @@ function computeSaldo(start) {
   const end = seasonEndOf(start);
   const rec = fetchRecords().filter((x) => x.at >= start && x.at < end);
   if (!rec.length) return null;
+  // Das Spielergebnis bleibt: Wer öfter holen musste, hat verloren, das wird nicht ausgeglichen (Daniel, 05.12.2026).
+  // Ausgeglichen wird nur, was nichts mit dem Spiel zu tun hat:
+  //  1. Rundengröße: Jedes Mal Holen „kostet“ den Schnitt aller Runden. Wer für viele geholt hat, ist im Plus.
+  //     Als Rundengröße zählt die volle Runde (Anwesende plus Fehlende aus dem Topf), damit Fehlen hier nicht doppelt zählt.
+  //  2. Fehlen: Wer an einem Abend fehlt, bekommt jedes dort geholte Bier gutgeschrieben (verpasst). Bezahlt haben das die,
+  //     die an dem Abend für weniger Leute geholt haben.
+  // Saldo = geholt − Schnitt × Anzahl Holen + verpasst. Die Summe aller Salden ist null.
   const who = recipientsMaker();
   const map = new Map();
   const row = (id) => {
-    if (!map.has(id)) { const i = infoOf(id); map.set(id, { id, name: i.name, color: i.color, guest: !!i.guest, given: 0, got: 0, count: 0 }); }
+    if (!map.has(id)) { const i = infoOf(id); map.set(id, { id, name: i.name, color: i.color, guest: !!i.guest, given: 0, count: 0, missed: 0 }); }
     return map.get(id);
   };
-  let total = 0;
+  let totalFull = 0;
   for (const x of rec) {
-    const ids = who(x);
+    const { ids, absent } = who(x);
     const e = row(x.id);
     e.given += ids.length;
     e.count++;
-    total += ids.length;
-    for (const id of ids) row(id).got++;
+    totalFull += ids.length + absent.length;
+    for (const id of absent) row(id).missed++;
   }
-  const avg = total / rec.length;
-  // Saldo = ausgegeben minus bekommen. Wer fehlt, bekommt nichts.
-  const rows = [...map.values()].map((e) => ({ ...e, diff: e.given - e.got }))
+  const avg = totalFull / rec.length;
+  const rows = [...map.values()].map((e) => ({ ...e, soll: avg * e.count, diff: e.given - avg * e.count + e.missed }))
     .sort((a, b) => b.diff - a.diff || a.name.localeCompare(b.name, "de"));
   // Ausgleich: wer im Minus ist, gibt denen im Plus Bier aus (gerundet auf ganze Biere)
   const cred = rows.filter((r) => r.diff > 0.05).map((r) => ({ r, left: r.diff }));
@@ -1867,15 +1874,17 @@ function renderSaldo() {
     els.saldo.append(h("p", "empty", "In dieser Saison wurde noch kein Bier geholt."));
     return;
   }
-  els.saldo.append(h("p", "caption", `Geholt: Biere, die du für alle geholt hast. Bekommen: Biere, die du bekommen hast, wenn du da warst. Wer fehlt, bekommt nichts. Im Schnitt ${nf1.format(res.avg)} Bier pro Runde (${res.count}× geholt).`));
+  els.saldo.append(h("p", "caption", `Wer öfter holen musste, hat verloren, das bleibt. Ausgeglichen wird nur die Rundengröße: Jedes Mal Holen zählt im Schnitt ${nf1.format(res.avg)} Bier (${res.count}× geholt), wer für mehr Leute geholt hat, ist im Plus. Wer gefehlt hat, bekommt die verpassten Biere gutgeschrieben.`));
   const t = h("div", "table");
   const head = h("div", "s-head");
-  ["Spieler", "Geholt", "Bekommen", "Saldo"].forEach((x) => head.append(h("span", null, x)));
+  ["Spieler", "Geholt", "Soll", "Saldo"].forEach((x) => head.append(h("span", null, x)));
   t.append(head);
   for (const r of res.rows) {
     const row = h("div", "s-row");
     const sign = Math.abs(r.diff) < 0.05 ? "±0,0" : (r.diff > 0 ? "+" : "−") + nf1.format(Math.abs(r.diff));
-    row.append(whoCell(r), h("span", "num", String(r.given)), h("span", "num", String(r.got)),
+    const cell = whoCell(r);
+    if (r.missed) cell.querySelector("span:not(.dot)").append(h("small", "player-meta", `${r.missed} verpasst`));
+    row.append(cell, h("span", "num", String(r.given)), h("span", "num", nf1.format(r.soll)),
       h("span", "num " + (r.diff > 0.05 ? "plus" : r.diff < -0.05 ? "minus" : ""), sign));
     t.append(row);
   }
@@ -2652,10 +2661,13 @@ async function catchUp() {
         one = TP.readMatch(Array.isArray(raw) ? raw[0] : raw);
       } catch (e) { continue; }
       if (!one || one.id !== g.match.id) continue;
-      const changed = TP.applyLive(g, TP.evaluate(one, Date.now()), Date.now());
+      // Während des Abrufs kann das Archiv vom Server ersetzt worden sein: das Spiel frisch nachschlagen
+      const target = comp.tipp && comp.tipp.day === g.day ? comp.tipp : (comp.tippArchive || []).find((x) => x.day === g.day);
+      if (!target) continue;
+      const changed = TP.applyLive(target, TP.evaluate(one, Date.now()), Date.now());
       if (!changed.length) continue;
-      if (g === comp.tipp) changed.forEach(queueReveal);
-      else changedArch.push(g.day);
+      if (target === comp.tipp) changed.forEach(queueReveal);
+      else changedArch.push(target.day);
     }
   } finally {
     CATCH.busy = false;
