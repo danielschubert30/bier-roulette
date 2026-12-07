@@ -91,7 +91,7 @@ export function createZug(ctx) {
     return id && st().players.some((p) => p.id === id) ? id : null;
   }
   function setMe(id) { lsSet(meKey, id); }
-  // Einmal pro Handy (und Gruppe) fragen, auch vom Tippspiel oder vom Rad aus (seit 1.15.0). Gibt true zurück, wenn gefragt wird;
+  // Einmal pro Handy (und Gruppe) fragen, auch vom Tippspiel aus (seit 1.15.0). Gibt true zurück, wenn gefragt wird;
   // onDone läuft nach der Antwort (auch „herumgereicht“), nicht nach „Abbrechen“.
   const askedKey = "fca-bier-roulette:me-asked:" + (ctx.group || "local");
   function askWho(label, onDone) {
@@ -522,7 +522,7 @@ export function createZug(ctx) {
   }
 
   function sheetWho(s) {
-    sheetBase(s.label || "Zugfahrt", "Wer bist du?", "Wird nur auf diesem Handy gemerkt, ändern geht jederzeit unter Kader → Einstellungen. Damit steht dein Name im Tippspiel oben, die Statistik weiß, wer gedreht hat, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.");
+    sheetBase(s.label || "Zugfahrt", "Wer bist du?", "Wird nur auf diesem Handy gemerkt, ändern geht jederzeit unter Kader → Einstellungen. Damit steht dein Name im Tippspiel oben, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.");
     const done = () => { if (s.onDone) setTimeout(s.onDone, 0); };
     const me = meId();
     const t = trip();

@@ -57,7 +57,7 @@ const els = {
   groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn"),
   zugSheet: $("zugSheet"), meInfo: $("meInfo"), meBtn: $("meBtn"),
   backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput"),
-  tippRow: $("tippRow"), tippInvite: $("tippInvite"), spinners: $("spinners")
+  tippRow: $("tippRow"), tippInvite: $("tippInvite")
 };
 
 // Gemeinsame Runde? (Einladungslink mit ?g=… oder früher beigetreten). Sonst wie bisher nur auf diesem Handy.
@@ -420,7 +420,6 @@ async function onCta() {
   const mode = viewMode();
   if (mode === "champ") { finishChamp(); return; }
   if (mode === "final" || ui.spinning || ui.sheetFor || ui.guestBusy) return;
-  if (zug.askWho("Saufen?", onCta)) return;   // einmal pro Handy: wem gehört es? (für „Am Rad“ in der Statistik)
   if (!presenceSet()) { openPresence(onCta); return; }
   if (presentCount() < 1) {
     toast("Niemand ist als anwesend eingetragen.");
@@ -528,7 +527,7 @@ async function spin() {
   const absent = !isPresent(p.id);
   const rec = { id: p.id, at: Date.now(), absent, beers: absent ? null : presentCount(), debtId: null };
   const by = meId();
-  if (by) rec.by = by;   // wer gedreht hat, nur für die Statistik
+  if (by) rec.by = by;   // wer gedreht hat: nur gespeichert, nirgends angezeigt (Statistik „Am Rad“ auf Daniels Wunsch entfernt)
   if (absent) rec.debtId = newDebt(p, r.id, "pick", rec.at).id;
   r.picks.push(rec);
   ui.hidePick = rec;
@@ -1542,35 +1541,11 @@ function renderStats() {
     els.table.append(t);
   }
 
-  renderSpinners();
   renderTempo();
   renderTippKing();
   renderSaldo();
   renderDebtList();
   renderHonors();
-}
-// Am Rad: wer hat gedreht (seit 1.15.0, nur in der Statistik; erfasst auf Handys mit „Das bin ich“)
-function renderSpinners() {
-  const box = els.spinners;
-  box.replaceChildren();
-  const { rows, unknown } = ST.spinners(state, rangeStart());
-  const how = "Erfasst wird, wer am eigenen Handy „Saufen?“ drückt. Dafür muss das Handy wissen, wem es gehört (Kader → Einstellungen → „Das bin ich“).";
-  if (!rows.length) {
-    box.append(h("p", "empty", unknown ? `Bei ${unknown} ${unknown === 1 ? "Dreh" : "Drehs"} ist nicht bekannt, wer gedreht hat.` : "In diesem Zeitraum wurde noch nicht gedreht."));
-    box.append(h("p", "caption", how));
-    return;
-  }
-  const t = h("div", "table");
-  const head = h("div", "s-head");
-  ["Spieler", "Gedreht", "Selbst", "Andere"].forEach((x) => head.append(h("span", null, x)));
-  t.append(head);
-  for (const r of rows) {
-    const row = h("div", "s-row");
-    row.append(whoCell(r), h("span", "num", String(r.spins)), h("span", "num", String(r.self)), h("span", "num", String(r.spins - r.self)));
-    t.append(row);
-  }
-  box.append(t, h("p", "caption", "Gedreht: wie oft jemand „Saufen?“ gedrückt hat. Selbst: dabei sich selbst gezogen. " + how
-    + (unknown ? ` Ohne Angabe: ${unknown} ${unknown === 1 ? "Dreh" : "Drehs"}.` : "")));
 }
 /* Tippkönig: richtige Antworten im Tippspiel je Spieler (Zeitraum wie oben: Heute, Saison, Gesamt) */
 function renderJokers() {
@@ -1739,8 +1714,8 @@ function disarm() {
 }
 function renderSquad() {
   const me = zug.meName();
-  els.meInfo.textContent = me ? `Dieses Handy gehört ${me}. Im Tippspiel steht dein Name oben, die Statistik merkt sich, wer gedreht hat, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.`
-    : "Noch nicht festgelegt. Dann steht dein Name im Tippspiel oben, die Statistik weiß, wer gedreht hat, und bei der Zugfahrt sieht jeder seine eigenen Biere, Tipps und Fragen.";
+  els.meInfo.textContent = me ? `Dieses Handy gehört ${me}. Im Tippspiel steht dein Name oben, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.`
+    : "Noch nicht festgelegt. Dann steht dein Name im Tippspiel oben, und bei der Zugfahrt sieht jeder seine eigenen Biere, Tipps und Fragen.";
   els.meBtn.textContent = me ? "Ändern" : "Festlegen";
   const mode = viewMode();
   const running = !!state.round && (mode === "spin" || mode === "final") && !ui.playingId;

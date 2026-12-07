@@ -253,24 +253,3 @@ export function guestLastSeen(c, id) {
   if (tr && tr.beers) for (const b of Object.values(tr.beers)) if (b && b.pid === id) bump(b.at);
   return t;
 }
-// Wer hat gedreht? (seit 1.15.0) Je Spieler: Drehs und wie oft er sich dabei selbst gezogen hat.
-// Ohne Angabe (Handy ohne „Das bin ich“ oder ältere Ziehungen) wird nur gezählt. Gastsieg ist kein Dreh.
-export function spinners(c, from = 0) {
-  const map = new Map();
-  let unknown = 0;
-  for (const r of allRounds(c)) {
-    for (const k of r.picks) {
-      if (k.free || k.at < from) continue;
-      if (!k.by) { unknown++; continue; }
-      if (!map.has(k.by)) {
-        const i = infoOf(c, k.by, r);
-        map.set(k.by, { id: k.by, name: i.name, color: i.color, guest: !!i.guest, spins: 0, self: 0 });
-      }
-      const e = map.get(k.by);
-      e.spins++;
-      if (k.id === k.by) e.self++;
-    }
-  }
-  const rows = [...map.values()].sort((a, b) => b.spins - a.spins || a.name.localeCompare(b.name, "de"));
-  return { rows, unknown };
-}

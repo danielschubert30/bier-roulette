@@ -52,17 +52,6 @@ const comp = (o = {}) => ({ players, round: null, rounds: [], pending: [], debts
   t("Bierholer insgesamt (duties)", ST.duties(c.rounds).map((d) => d.id), ["pc", "pb", "pd", "pc", "pc"]);
 }
 
-// ---------- Wer hat gedreht? (seit 1.15.0) ----------
-{
-  const c = comp({ round: { id: "r1", startedAt: at(3), pot, final: null, picks: [
-    pick("pa", at(3, 1), { by: "pb" }), pick("pb", at(3, 2), { by: "pb" }), pick("pc", at(3, 3), { by: "pa" }),
-    pick("pd", at(3, 4)), pick("gg", at(3, 5), { free: true, beers: null, by: "pa" }), pick("pe", at(9, 1), { by: "pb" })] } });
-  const res = ST.spinners(c, 0);
-  t("Am Rad: Drehs und sich selbst gezogen (Gastsieg ist kein Dreh)", res.rows.map((r) => [r.name, r.spins, r.self]), [["Berta", 3, 1], ["Anton", 1, 0]]);
-  t("Am Rad: ohne Angabe gezählt", res.unknown, 1);
-  t("Am Rad: Zeitraum ab dem 5.11.", ST.spinners(c, at(5)).rows.map((r) => [r.name, r.spins]), [["Berta", 1]]);
-}
-
 // ---------- Namen und frühere Spieler ----------
 {
   const c = comp({

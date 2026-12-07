@@ -14,7 +14,7 @@
 - `gaeste.py`: Gäste, die 365 Tage nicht da waren, verschwinden aus dem Kader; Statistik bleibt; wieder eingetragen mit alter Kennung; von Hand löschen (1.14.0).
 - `sicherung.py`: Datensicherung herunterladen, automatische Kopie beim Zurücksetzen und Zurückholen, Einspielen mit PIN, falsche Datei; zwei Handys: A setzt zurück, B holt es mit seiner Kopie zurück (1.14.0).
 - `tippspiel.mjs`, `abgleich.mjs`, `rad.mjs`, `statistik.mjs`, `zug.mjs`: Regeln ohne Browser, Start mit `node tests/…` (`statistik.mjs`: Saldo, Tabelle, Champion, Biertempo, frühere Spieler aus `js/stats.js`; `zug.mjs`: Regeln der Zugfahrt und Zusammenführen).
-- `wer.py`: „Wer bist du?“ beim ersten Tippspiel und ersten Dreh, „Du“ oben, „Dein Tipp fehlt noch“, Einladen-Knopf, Ziehungen mit `by`, Statistik „Am Rad“, herumgereichtes Handy, „Du lagst richtig“ (1.15.0). Alle anderen Tests mit zwei Handys überspringen die Frage mit `SKIP_WHO` aus `fakefb/fakeserver.py`.
+- `wer.py`: „Wer bist du?“ beim ersten Tippspiel (nicht beim Drehen), „Du“ oben, „Dein Tipp fehlt noch“, Einladen-Knopf, Ziehungen mit `by` (nicht angezeigt), herumgereichtes Handy, Auflösung „Du lagst richtig“ mit den Tipps der anderen darunter (1.15.0). Alle anderen Tests mit zwei Handys überspringen die Frage mit `SKIP_WHO` aus `fakefb/fakeserver.py`.
 - `pruefung.mjs`: vor jeder Veröffentlichung: Versionsnummern in `js/app.js` und `sw.js` gleich, jede Datei der App in der Offline-Liste von `sw.js`, keine fremden Server beim Start.
 - `fakefb/`: Ersatz für die Firebase-Bausteine. Die Test-Datenbank läuft im Testprogramm (`fakeserver.py`), die Handys sprechen über `window.__fb` mit ihr.
 

@@ -27,7 +27,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 
 - Bei FCA-Spieltagen steht unter den Namen die Leiste „Tippspiel“. Vor dem Anpfiff tippt jeder verdeckt drei Fragen: Wer trifft zuerst? Fällt ein Tor bis zur 30. Minute? Führt der FCA zur Halbzeit? Dann Handy weitergeben.
 - Wer heute nicht im Stadion ist, tippt mit dem Link von zu Hause mit.
-- Jedes Handy fragt einmal „Wer bist du?“ (beim ersten Tippspiel oder ersten Drehen). Dann steht dein Name im Tippspiel oben, die Leiste sagt „Dein Tipp fehlt noch“, und bei der Auflösung siehst du gleich, ob du richtig lagst. Ändern: Kader → Einstellungen → „Das bin ich“. Wird ein Handy herumgereicht, dort „Niemand“ wählen.
+- Jedes Handy fragt einmal „Wer bist du?“ (beim ersten Tippspiel). Dann steht dein Name im Tippspiel oben, die Leiste sagt „Dein Tipp fehlt noch“, und bei der Auflösung siehst du gleich, ob du richtig lagst. Die Tipps der anderen stehen wie bisher darunter. Ändern: Kader → Einstellungen → „Das bin ich“. Wird ein Handy herumgereicht, dort „Niemand“ wählen.
 - Ab 2 Stunden vor dem Anpfiff steht neben der Leiste „Einladen“, solange noch jemand nicht getippt hat: macht den WhatsApp-Text mit allen, die noch fehlen.
 - Bei Auswärtsspielen zeigt die App von selbst nur das Tippspiel, ohne Rad. Vor dem Anpfiff stehen dort alle Namen, Name antippen und tippen. Danach steht dort die Tipp-Tabelle. Wer doch drehen will, tippt oben auf „Mit Saufen“. Umgekehrt geht es im Fenster „Wer ist da?“ mit „Nur tippen“.
 - Ergebnisse kommen automatisch vom Live-Ticker. Nur wenn keine Live-Daten kommen, erscheinen Knöpfe zum Eintragen. Hatte während des Spiels niemand die App offen, holt sie das Ergebnis beim nächsten Öffnen nach.
@@ -48,7 +48,6 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Bis zu 10 Stammspieler, dazu Gäste: Das Rad hat höchstens 12 Felder.
 - Gäste trägst du unter „Anwesenheit“ ein. Sie drehen nur an diesem Abend mit, stehen aber in der Statistik. Ein Finale spielen nur Stammspieler.
 - Stammspieler lassen sich jederzeit hinzufügen oder entfernen, auch mitten in einer Runde.
-- Wer gedreht hat, merkt sich die App (auf Handys, die wissen, wem sie gehören). Zu sehen nur in der Statistik unter „Am Rad“: wie oft jemand gedreht und dabei sich selbst oder andere erwischt hat.
 - Gäste, die eine Saison lang nicht da waren, verschwinden von selbst aus der Liste. Die Statistik bleibt, und trägst du den Gast wieder ein, geht seine alte Statistik weiter. Löschen von Hand geht jederzeit.
 
 ## Datensicherung

@@ -103,7 +103,7 @@ export function normRound(r) {
       beers: posInt(k.beers), debtId: ID.test(String(k.debtId || "")) ? String(k.debtId) : null,
       // free = letzter Gast in der Gastrunde: ist durch, holt kein Bier (Gastsieg, seit 1.13.0)
       ...(k.free === true ? { free: true } : {}),
-      // by = wer am Handy „Saufen?“ gedrückt hat (Besitzer des Handys, „Das bin ich“; seit 1.15.0, nur in der Statistik)
+      // by = wer am Handy „Saufen?“ gedrückt hat (Besitzer des Handys, „Das bin ich“; seit 1.15.0, nur gespeichert, nicht angezeigt)
       ...(ID.test(String(k.by || "")) ? { by: String(k.by) } : {})
     }));
   let final = null;

@@ -1,7 +1,8 @@
 # „Wer bist du?“ für Tippspiel und Rad (1.15.0, Wunsch 07.12.2026):
-# - In der Gruppe fragt jedes Handy einmal, wem es gehört: beim ersten Tippspiel oder beim ersten „Saufen?“.
+# - In der Gruppe fragt jedes Handy einmal, wem es gehört: beim ersten Tippspiel (nicht beim Drehen).
 # - Tippspiel: eigener Name oben mit „Du“, Leiste „Dein Tipp fehlt noch“, Einladen-Knopf ab 2 Stunden vor dem Anpfiff.
-# - Jede Ziehung merkt sich, wer gedreht hat; zu sehen nur in der Statistik („Am Rad“). Herumgereichtes Handy: ohne Angabe.
+# - Jede Ziehung merkt sich still, wer gedreht hat (nirgends angezeigt; Statistik „Am Rad“ auf Daniels Wunsch entfernt).
+# - Auflösung und Tabelle zeigen weiter die Tipps der anderen.
 # - Ohne Gruppe: „Das bin ich“ im Kader, Auflösung zeigt „Du lagst richtig“.
 # Start: im Projektordner "python3 -m http.server 8080", dann "python3 tests/wer.py" (W=360 für schmale Handys).
 import json, os, sys, tempfile, time
@@ -110,44 +111,43 @@ with sync_playwright() as p:
     A.click("#tippActions .sheet-next"); A.wait_for_timeout(300); A.click("#tippActions .sheet-next"); A.wait_for_timeout(400)
     check("Nach dem eigenen Tipp: Leiste zählt wieder", txt(A, "#tippSub") != "Dein Tipp fehlt noch", txt(A, "#tippSub"))
 
-    # 2) Erstes „Saufen?“ auf B: Frage, dann wird gedreht; die Ziehung merkt sich, wer gedreht hat
+    # 2) B: Frage nur beim Tippspiel, nicht beim Drehen. Die Ziehung merkt sich still, wer gedreht hat (nirgends angezeigt).
     ctxB, B = phone(b, "B")
     B.goto(f"{URL}?g={code}"); B.wait_for_selector("#loading", state="hidden", timeout=10000); B.wait_for_timeout(900)
     B.click("#cta"); B.wait_for_timeout(400)
-    check("Erstes „Saufen?“ fragt „Wer bist du?“", vis(B, "#zugSheet") and txt(B, "#zugLabel") == "Saufen?", txt(B, "#zugLabel"))
-    who_pick(B, "Cousin")
+    check("„Saufen?“ fragt nicht nach dem Namen, es wird gleich gedreht", not vis(B, "#zugSheet"))
     B.wait_for_selector("#sheet:not([hidden])", timeout=15000); B.wait_for_timeout(500)
-    picks = server_picks(code)
-    check("Danach wird gleich gedreht, Ziehung mit „gedreht von Cousin“", len(picks) == 1 and picks[0].get("by") == "p2", json.dumps(picks)[:160])
+    check("Dreh von einem Handy ohne Namen: ohne Angabe gespeichert", "by" not in server_picks(code)[-1], json.dumps(server_picks(code)[-1]))
+    close_sheet(B); A.wait_for_timeout(1500); close_sheet(A)
+    B.click("#tippBar"); B.wait_for_timeout(400)
+    check("B: erstes Tippspiel fragt", vis(B, "#zugSheet") and txt(B, "#zugLabel") == "Tippspiel")
+    who_pick(B, "Cousin")
+    if vis(B, "#tippSheet"): B.click("#tippActions .sheet-next"); B.wait_for_timeout(300)
+    B.click("#cta"); B.wait_for_selector("#sheet:not([hidden])", timeout=15000); B.wait_for_timeout(400)
+    check("Danach: Ziehung von B mit „gedreht von Cousin“ gespeichert", server_picks(code)[-1].get("by") == "p2", json.dumps(server_picks(code)[-1]))
     check("Ergebnisfenster zeigt nicht, wer gedreht hat", "Cousin" not in txt(B, "#sheetMeta") + txt(B, "#sheetQuip") or txt(B, "#sheetName") == "Cousin")
     close_sheet(B); A.wait_for_timeout(1500); close_sheet(A)
     A.click("#cta"); A.wait_for_selector("#sheet:not([hidden])", timeout=15000); A.wait_for_timeout(400)
-    check("A dreht ohne Frage, Ziehung „gedreht von Betzmeister“", not vis(A, "#zugSheet") and server_picks(code)[-1].get("by") == "p1", json.dumps(server_picks(code)[-1]))
+    check("A: Ziehung mit „gedreht von Betzmeister“ gespeichert", server_picks(code)[-1].get("by") == "p1", json.dumps(server_picks(code)[-1]))
     close_sheet(A); B.wait_for_timeout(1500); close_sheet(B)
-    B.click("#cta"); B.wait_for_selector("#sheet:not([hidden])", timeout=15000); B.wait_for_timeout(400)
-    check("B fragt beim zweiten Dreh nicht mehr", not vis(B, "#zugSheet") and server_picks(code)[-1].get("by") == "p2")
-    close_sheet(B); A.wait_for_timeout(1500); close_sheet(A)
 
-    # 3) Herumgereichtes Handy: Dreh ohne Angabe
+    # 3) Herumgereichtes Handy: beim Tippspiel „Niemand“ wählen, danach keine Frage mehr
     ctxC, C = phone(b, "C")
     C.goto(f"{URL}?g={code}"); C.wait_for_selector("#loading", state="hidden", timeout=10000); C.wait_for_timeout(900)
-    C.click("#cta"); C.wait_for_timeout(400)
+    C.click("#tippBar"); C.wait_for_timeout(400)
     C.locator("#zugBody .tipp-who", has_text="herumgereicht").click(); C.wait_for_timeout(600)
-    C.wait_for_selector("#sheet:not([hidden])", timeout=15000); C.wait_for_timeout(400)
-    check("Herumgereicht: Dreh ohne Angabe", "by" not in server_picks(code)[-1], json.dumps(server_picks(code)[-1]))
-    close_sheet(C); A.wait_for_timeout(1500); close_sheet(A)
+    first = C.locator("#tippBody .tipp-person").first.inner_text() if vis(C, "#tippSheet") else ""
+    check("Herumgereicht: Tippspiel ohne „Du“", vis(C, "#tippSheet") and "Du" not in first, first.replace("\n", " "))
+    C.click("#tippActions .sheet-next"); C.wait_for_timeout(300)
+    C.click("#tippBar"); C.wait_for_timeout(300)
+    check("Herumgereicht: keine zweite Frage", not vis(C, "#zugSheet"))
+    C.click("#tippActions .sheet-next"); C.wait_for_timeout(300)
 
-    # 4) Statistik „Am Rad“
+    # 4) Statistik ohne „Am Rad“ (auf Daniels Wunsch wieder entfernt, 07.12.2026)
     A.click('.tab[data-tab="stats"]'); A.wait_for_timeout(400)
-    rows = {}
-    for r in A.locator("#spinners .s-row").all():
-        cells = [c.strip() for c in r.inner_text().split("\n") if c.strip()]
-        rows[cells[0].upper()] = cells[1:]
-    cap = A.locator("#spinners .caption").inner_text() if A.locator("#spinners .caption").count() else ""
-    check("Statistik „Am Rad“: Cousin 2, Betzmeister 1", rows.get("COUSIN", [None])[0] == "2" and rows.get("BETZMEISTER", [None])[0] == "1", json.dumps(rows))
-    check("Statistik nennt den Dreh ohne Angabe", "Ohne Angabe: 1 Dreh" in cap, cap[-60:])
+    check("Statistik zeigt nicht, wer gedreht hat", "Am Rad" not in A.locator("#view-stats").inner_text() and A.locator("#spinners").count() == 0)
     A.click('.tab[data-tab="squad"]'); A.wait_for_timeout(300)
-    check("Kader: „Das bin ich“ nennt Tippspiel und Statistik", "Betzmeister" in txt(A, "#meInfo") and "Tippspiel" in txt(A, "#meInfo"), txt(A, "#meInfo")[:90])
+    check("Kader: „Das bin ich“ nennt Tippspiel", "Betzmeister" in txt(A, "#meInfo") and "Tippspiel" in txt(A, "#meInfo"), txt(A, "#meInfo")[:90])
     A.click('.tab[data-tab="game"]'); A.wait_for_timeout(300)
     check("Kein waagrechtes Überlaufen (Leiste mit Einladen-Knopf)", not A.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
 
@@ -166,9 +166,23 @@ with sync_playwright() as p:
     for i, a in enumerate(("FCA", "Ja", "Nein")):
         D.locator("#tippBody .tq").nth(i).locator(".tq-opt", has_text=a).first.click(); D.wait_for_timeout(60)
     D.click("#tippActions .sheet-next"); D.wait_for_timeout(300)
+    # Zwei andere tippen auch (Handy wird weitergegeben): Cousin daneben, Schaufi richtig
+    for name, first_answer in (("Cousin", "Gegner"), ("Schaufi", "FCA")):
+        D.locator("#tippBody .tipp-person", has_text=name).first.click(); D.wait_for_timeout(200)
+        for i, a in enumerate((first_answer, "Ja", "Nein")):
+            D.locator("#tippBody .tq").nth(i).locator(".tq-opt", has_text=a).first.click(); D.wait_for_timeout(60)
+        D.click("#tippActions .sheet-next"); D.wait_for_timeout(300)
     D.click("#tippActions .sheet-undo"); D.wait_for_timeout(150); D.click("#tippActions .sheet-undo"); D.wait_for_timeout(400)   # Tipps zu
     D.locator(".tres").first.locator(".tres-opts .mini-btn", has_text="FCA").click(); D.wait_for_timeout(500)
     check("Auflösung: „Du lagst richtig.“", vis(D, "#revealSheet") and txt(D, "#revealBody .rv-me") == "Du lagst richtig.", txt(D, "#revealBody .rv-me"))
+    right = D.locator("#revealBody .rv-group.is-right").inner_text().upper() if D.locator("#revealBody .rv-group.is-right").count() else ""
+    wrong = D.locator("#revealBody .rv-group.is-wrong").inner_text().upper() if D.locator("#revealBody .rv-group.is-wrong").count() else ""
+    check("Auflösung zeigt weiter die Tipps der anderen (wer richtig, wer daneben)", "EMILIO" in right and "SCHAUFI" in right and "COUSIN" in wrong, f"richtig: {right[:60]} | daneben: {wrong[:60]}")
+    D.screenshot(path=os.path.join(tempfile.gettempdir(), "wer-aufloesung.png"))
+    D.click("#revealActions .sheet-next"); D.wait_for_timeout(400)
+    if not vis(D, "#tippSheet"): D.click("#tippBar"); D.wait_for_timeout(300)   # das Tippspiel-Fenster ist meist noch offen
+    table = D.locator("#tippBody .tipp-table").inner_text().upper() if D.locator("#tippBody .tipp-table").count() else ""
+    check("Nach dem Anpfiff: Tabelle mit allen Tipps wie bisher", all(n in table for n in ("EMILIO", "COUSIN", "SCHAUFI")), table.replace("\n", " ")[:120])
     check("Keine Seitenfehler", not errors, "; ".join(errors[:3]))
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
