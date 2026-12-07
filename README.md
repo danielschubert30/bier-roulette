@@ -8,7 +8,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 
 1. Den Link der App im Browser öffnen (iPhone: Safari, Android: Chrome).
 2. iPhone: Teilen-Symbol, dann „Zum Home-Bildschirm“. Android: Menü, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.
-3. Ab jetzt startet die App wie jede andere, auch bei schlechtem Netz im Stadion.
+3. Ab jetzt startet die App wie jede andere, auch bei schlechtem Netz im Stadion: Kommt nichts durch, startet sie nach spätestens 3 Sekunden mit der gespeicherten Fassung.
 
 ## Wenn jemand fehlt
 
@@ -38,7 +38,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Unter Statistik steht der Tippkönig: richtige Antworten und Trefferquote für heute, die Saison oder insgesamt.
 - Joker: Nach je 5 Tippspielen bekommt der Beste einen Joker (Kartensymbol am Namen). Bei Gleichstand entscheidet die Trefferquote, ist auch die gleich, bekommen beide einen. Wird er gezogen, kann er ihn im Ergebnisfenster einsetzen: Das Rad dreht neu, er bleibt drin. Gilt bis Saisonende.
 - Klappt bei Heim- und Auswärtsspielen. Pokalspiele löst die App selbst auf, wenn der Live-Ticker sie führt, sonst per Knopf.
-- Die App holt die Ergebnisse selbst aus dem Live-Ticker, mit ein paar Minuten Verzögerung (die Halbzeit-Frage erst eine Stunde nach Anpfiff, wegen Nachspielzeit). Schneller geht es, wenn einer im Stadion das Ergebnis im Tippspiel antippt.
+- Die App holt die Ergebnisse selbst aus dem Live-Ticker, mit ein paar Minuten Verzögerung (die Halbzeit-Frage erst in der Halbzeitpause, etwa 55 Minuten nach Anpfiff, wegen Nachspielzeit). Schneller geht es, wenn einer im Stadion das Ergebnis im Tippspiel antippt.
 - Bei jeder Auflösung zeigt die App, wer richtig lag. An den Namen stehen drei Punkte: grün richtig, rot daneben, leer noch offen.
 
 ## Gäste und Kader

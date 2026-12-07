@@ -89,7 +89,11 @@ with sync_playwright() as p:
     check("B zeigt denselben Text", vis(B, "#stageGuest") and not vis(B, "#wheel") and other.upper() in txt(B, "#sgName").upper())
     check("Knopf heißt „Weiter zum Finale“", txt(A, "#cta") == "Weiter zum Finale", txt(A, "#cta"))
     A.screenshot(path=f"{OUT}/gr-2-einer.png")
-    A.click("#cta"); A.wait_for_timeout(400)
+    picks_before = len(json.loads(srv.docs[f"groups/{code}/comps/c1"]["s"])["round"]["picks"])
+    # Doppeltipp, bevor der Server antwortet (Durchsicht 07.12.2026): Früher drehte der zweite Tipper das Rad
+    # mit den beiden Finalisten, danach hing das Spiel auf allen Handys.
+    A.evaluate("() => { const b = document.getElementById('cta'); b.click(); b.click(); }")
+    A.wait_for_timeout(400)
     check("Kein Ergebnisfenster, Meldung Gastsieg", not vis(A, "#sheet") and "Gastsieg" in txt(A, "#toast"), txt(A, "#toast"))
     A.wait_for_timeout(600); B.wait_for_timeout(1200)
     check("Danach Finale (Emilio fehlt: nachholen oder kampflos)", vis(A, "#stageFinal") and not vis(A, "#stageGuest"), txt(A, "#stageFinal")[:120])
@@ -97,6 +101,8 @@ with sync_playwright() as p:
     s = json.loads(srv.docs[f"groups/{code}/comps/c1"]["s"])
     last = s["round"]["picks"][-1]
     check("Server: letzter Gast ohne Bier (Gastsieg)", last["id"] in ("g1", "g2") and last.get("free") is True and not last.get("beers"), json.dumps(last))
+    check("Doppeltipp: genau eine Ziehung dazu, Finale steht", len(s["round"]["picks"]) == picks_before + 1 and s["round"].get("final") is not None,
+          f'{picks_before} -> {len(s["round"]["picks"])}, Finale {bool(s["round"].get("final"))}')
     A.click('.tab[data-tab="stats"]'); A.wait_for_timeout(300)
     tab = A.locator("#view-stats").inner_text() if A.locator("#view-stats").count() else ""
     A.click('.tab[data-tab="squad"]'); A.wait_for_timeout(300)
@@ -104,6 +110,23 @@ with sync_playwright() as p:
     check("Kader zeigt den Gastsieg", "1 Gastsieg" in roster, roster.replace("\n", " | ")[:300])
     A.click('.tab[data-tab="game"]'); A.wait_for_timeout(300)
     check("Kein waagrechtes Überlaufen", not A.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
-    print("Seitenfehler:", [e for e in errors if "Service Worker" not in e][:10])
+    page_errors = [e for e in errors if "Service Worker" not in e]
+    check("Keine Seitenfehler", not page_errors, "; ".join(page_errors[:3]))
+
+    # 3) Absicherung: Runde mit nur noch einem Stammspieler und ohne Finale (so blieb sie nach dem Doppeltipp-Fehler stehen).
+    #    Die App darf nicht hängen: kein Dreh, Hinweis auf Rückgängig, danach startet das Finale.
+    ctxC, C = phone(b, "C")
+    C.goto(URL); C.wait_for_timeout(400)
+    broken = json.loads(json.dumps(root))
+    broken["competitions"][0]["players"] = P
+    broken["competitions"][0]["round"] = {"id": "r9", "startedAt": now - 3600000, "pot": [{k: p[k] for k in ("id", "name", "color", "active", "guest")} for p in P],
+                                          "picks": [{"id": pid, "at": now - (40 - i) * 60000, "absent": False, "beers": 5, "debtId": None} for i, pid in enumerate(["p2", "p3", "p4", "p5"])], "final": None}
+    broken["competitions"][0]["presence"]["ids"] = ["p1", "p2", "p3", "p4", "p5"]
+    C.evaluate(f"localStorage.setItem('{KEY}', {json.dumps(json.dumps(broken))})"); errors.clear(); C.reload(); C.wait_for_timeout(900)
+    check("Kaputter Stand: App läuft, Rückgängig sichtbar", not [e for e in errors if "Service Worker" not in e] and vis(C, "#undoBtn"), "; ".join(errors[:2]))
+    C.click("#cta"); C.wait_for_timeout(400)
+    check("Kaputter Stand: kein Dreh, Hinweis auf Rückgängig", not vis(C, "#sheet") and "Rückgängig" in txt(C, "#toast"), txt(C, "#toast"))
+    C.click("#undoBtn"); C.wait_for_timeout(600)
+    check("Nach Rückgängig: Finale der letzten zwei", vis(C, "#stageFinal") and not [e for e in errors if "Service Worker" not in e], txt(C, "#stageFinal")[:60])
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")

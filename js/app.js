@@ -6,7 +6,7 @@ import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.13.1";
+const APP_VERSION = "1.13.2";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -83,6 +83,7 @@ const ui = {
   reveals: [], revealing: null,   // Auflösungen, die noch angezeigt werden
   lastManual: null,               // letzte Auflösung per Knopf (für „Doch nicht“)
   remoteQ: [], remoteBusy: false, // Änderungen anderer Handys, die gerade nachgespielt werden
+  guestBusy: false,               // „Weiter zum Finale“ (letzter Gast) wird gerade gesendet: kein zweiter Tipper
   hidePick: null,                 // Ziehung, die noch nicht verraten wird (Rad dreht noch)
   roundsDirty: false,             // fertige Runden kamen während einer Animation an
   sheetRemote: false,             // Ergebnis kam von einem anderen Handy
@@ -523,13 +524,16 @@ function startRound() {
   persist();
   return true;
 }
+// Gibt zurück, ob das Finale begonnen hat. Ohne zwei Stammspieler kein Finale (darf nicht vorkommen; dann hilft Rückgängig).
 function startFinal() {
   const r = state.round;
   const rem = remainingRegs(r);
+  if (rem.length < 2) return false;
   r.final = SO.newFinal(rem[0].id, rem[1].id, rand);
   const a = infoOf(rem[0].id, r).name, b = infoOf(rem[1].id, r).name;
   ui.finalLine = { label: "Finale", text: `${a} gegen ${b}. ${pick(FINAL_INTROS)}` };
   if (!finalNeedsDecision(r)) whistle();
+  return true;
 }
 
 async function onCta() {
@@ -539,7 +543,7 @@ async function onCta() {
   if (tippOnly()) { openTipp(); return; }
   const mode = viewMode();
   if (mode === "champ") { finishChamp(); return; }
-  if (mode === "final" || ui.spinning || ui.sheetFor) return;
+  if (mode === "final" || ui.spinning || ui.sheetFor || ui.guestBusy) return;
   if (!presenceSet()) { openPresence(onCta); return; }
   if (presentCount() < 1) {
     toast("Niemand ist als anwesend eingetragen.");
@@ -591,23 +595,37 @@ function dropPick(rec) {
   persist();
   return true;
 }
-// Letzter Gast ist durch: als Ziehung ohne Bier eintragen (free), dann startet das Finale
+// Letzter Gast ist durch: als Ziehung ohne Bier eintragen (free), dann startet das Finale.
+// Bis der Server antwortet, ist der Knopf gesperrt. Ein zweiter Tipper drehte sonst das Rad mit den beiden Finalisten,
+// und danach hing das Spiel auf allen Handys (Durchsicht 07.12.2026).
 async function guestThrough() {
   const r = state.round;
   const g = soloGuest(r);
-  if (!g || ui.spinning) return;
-  r.picks.push({ id: g.id, at: Date.now(), absent: false, beers: null, debtId: null, free: true });
-  persist();
-  if (GROUP) {
-    const res = await SYNC.commitNow(state.id, 5000);
-    if (res === "conflict") { toast("Ein anderes Handy war schneller."); renderAll(true); return; }
+  if (!g || ui.spinning || ui.guestBusy) return;
+  ui.guestBusy = true;
+  els.cta.disabled = true;
+  try {
+    r.picks.push({ id: g.id, at: Date.now(), absent: false, beers: null, debtId: null, free: true });
+    persist();
+    if (GROUP) {
+      const res = await SYNC.commitNow(state.id, 5000);
+      if (res === "conflict") { toast("Ein anderes Handy war schneller."); return; }
+    }
+    toast(`${g.name} ist durch: Gastsieg, kein Bier.`);
+  } finally {
+    ui.guestBusy = false;
+    renderAll(true);
   }
-  toast(`${g.name} ist durch: Gastsieg, kein Bier.`);
-  renderAll(true);
 }
 async function spin() {
-  if (!els.revealSheet.hidden || !els.tippSheet.hidden || ui.remoteBusy || ui.spinning) return;
+  if (!els.revealSheet.hidden || !els.tippSheet.hidden || ui.remoteBusy || ui.spinning || ui.guestBusy) return;
   const r = state.round;
+  // Absicherung: Steht das Finale an (oder läuft schon), wird nicht mehr gedreht
+  if (!r || r.final || finalDue(r)) {
+    if (r && !r.final && remainingRegs(r).length < 2) toast("Hier stimmt etwas nicht. Bitte die letzte Ziehung mit Rückgängig zurücknehmen.");
+    renderAll(true);
+    return;
+  }
   syncWheel(false);
   const solo = !!soloGuest(r) && wheel.players.length === 1;   // nur ein Gast: nichts zu drehen
   ui.spinning = true;
@@ -784,8 +802,7 @@ function sheetNext() {
   wheel.highlight(null);
   const r = state.round;
   if (r && finalDue(r)) {
-    startFinal();
-    persist(true);
+    if (startFinal()) persist(true);
     renderAll(true);
     return;
   }
@@ -1098,7 +1115,7 @@ function renderChrome() {
     const solo = mode === "spin" ? soloGuest(state.round) : null;
     els.cta.textContent = solo ? "Weiter zum Finale" : "Saufen?";
     els.cta.classList.remove("is-gold");
-    els.cta.disabled = ui.spinning;
+    els.cta.disabled = ui.spinning || ui.guestBusy;
   }
 
   const c = champion();
@@ -1259,8 +1276,7 @@ function renderGame(animate) {
   els.presenceBtn.hidden = false;
   els.ctaZone.hidden = false;
   let mode = viewMode();
-  if (mode === "spin" && finalDue(state.round) && !ui.sheetFor && !ui.spinning && !ui.remoteBusy) {
-    startFinal();
+  if (mode === "spin" && finalDue(state.round) && !ui.sheetFor && !ui.spinning && !ui.remoteBusy && startFinal()) {
     persist(true);
     mode = "final";
   }
@@ -2324,7 +2340,7 @@ async function submitPin() {
 }
 
 /* ---------- Meisterschaften ---------- */
-const busyNow = () => ui.spinning || ui.shooting || !!ui.sheetFor;
+const busyNow = () => ui.spinning || ui.shooting || !!ui.sheetFor || ui.guestBusy;
 function lastChampOf(c) {
   const r = c.rounds[c.rounds.length - 1];
   if (!r) return null;

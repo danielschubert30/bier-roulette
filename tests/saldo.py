@@ -1,5 +1,5 @@
-# Bier-Saldo „ausgegeben minus bekommen“ (1.13.0): Wer fehlt, bekommt nichts. Anwesenheit je Abend wird gemerkt (presenceLog);
-# für ältere Abende zählen alle Stammspieler der Runde außer denen, die an dem Abend als fehlend gezogen wurden.
+# Bier-Saldo seit 1.13.1: geholt − Schnitt × Anzahl Holen + verpasst (das Spielergebnis bleibt). Anwesenheit je Abend wird gemerkt
+# (presenceLog); für ältere Abende zählen alle Stammspieler der Runde außer denen, die an dem Abend als fehlend gezogen wurden.
 # Start: im Projektordner "python3 -m http.server 8080", dann "python3 tests/saldo.py".
 import json, os, re
 from playwright.sync_api import sync_playwright
