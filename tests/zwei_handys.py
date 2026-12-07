@@ -3,7 +3,7 @@
 import json, time, sys, os, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE + "/fakefb")
-from fakeserver import FakeFirestore
+from fakeserver import FakeFirestore, SKIP_WHO
 from playwright.sync_api import sync_playwright
 
 OUT, FAKE, KEY = tempfile.gettempdir(), HERE + "/fakefb", "fca-bier-roulette:v1"
@@ -27,6 +27,7 @@ def phone(b, name):
     ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
                         reduced_motion="reduce", service_workers="block")
     ctx.expose_binding("__fb", srv.handler)
+    ctx.add_init_script(SKIP_WHO)   # „Wer bist du?“ nicht fragen (prüft tests/wer.py)
     ctx.route("**/vendor/firebase/*.js", route_fake)
     ctx.route("https://api.openligadb.de/**", lambda r: r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body="[]"))
     pg = ctx.new_page()

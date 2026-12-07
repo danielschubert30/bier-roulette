@@ -11,7 +11,7 @@ import { pick, wait, shuffle, hash, clone, pctF, nf1, beerWord, dayStart, todayK
 import { createZug } from "./zug.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.14.0";
+const APP_VERSION = "1.15.0";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -56,7 +56,8 @@ const els = {
   groupSheet: $("groupSheet"), groupTitle: $("groupTitle"), groupText: $("groupText"), groupLink: $("groupLink"),
   groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn"),
   zugSheet: $("zugSheet"), meInfo: $("meInfo"), meBtn: $("meBtn"),
-  backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput")
+  backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput"),
+  tippRow: $("tippRow"), tippInvite: $("tippInvite"), spinners: $("spinners")
 };
 
 // Gemeinsame Runde? (Einladungslink mit ?g=… oder früher beigetreten). Sonst wie bisher nur auf diesem Handy.
@@ -419,6 +420,7 @@ async function onCta() {
   const mode = viewMode();
   if (mode === "champ") { finishChamp(); return; }
   if (mode === "final" || ui.spinning || ui.sheetFor || ui.guestBusy) return;
+  if (zug.askWho("Saufen?", onCta)) return;   // einmal pro Handy: wem gehört es? (für „Am Rad“ in der Statistik)
   if (!presenceSet()) { openPresence(onCta); return; }
   if (presentCount() < 1) {
     toast("Niemand ist als anwesend eingetragen.");
@@ -525,6 +527,8 @@ async function spin() {
   const p = wheel.players[idx];
   const absent = !isPresent(p.id);
   const rec = { id: p.id, at: Date.now(), absent, beers: absent ? null : presentCount(), debtId: null };
+  const by = meId();
+  if (by) rec.by = by;   // wer gedreht hat, nur für die Statistik
   if (absent) rec.debtId = newDebt(p, r.id, "pick", rec.at).id;
   r.picks.push(rec);
   ui.hidePick = rec;
@@ -1333,11 +1337,12 @@ function renderTippOnly() {
   els.stTable.replaceChildren();
   if (g && !locked) {
     const ul = h("ul", "tipp-people st-people");
-    for (const p of tipPeople(g)) {
+    const me = meId();
+    for (const p of meFirst(tipPeople(g))) {
       const done = !!g.tips[p.id];
       const waiting = done && SYNC.tipSent(state.id, p.id) === false;
       const li = h("li");
-      const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : ""));
+      const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : "") + (p.id === me ? " is-me" : ""));
       b.type = "button";
       b.style.setProperty("--c", p.color);
       const st = h("span", "tipp-state");
@@ -1345,7 +1350,8 @@ function renderTippOnly() {
       else if (done) st.append(icon("i-check"), document.createTextNode("getippt"));
       else st.textContent = "Tippen";
       const nm = h("span", "player-name", p.name);
-      if (p.guest) nm.append(h("small", "player-meta", "Gast"));
+      const tags = [p.id === me ? "Du" : "", p.guest ? "Gast" : ""].filter(Boolean);
+      if (tags.length) nm.append(h("small", "player-meta", tags.join(" · ")));
       b.append(h("span", "dot"), nm, st);
       b.addEventListener("click", () => tipFor(p.id));
       li.append(b);
@@ -1536,11 +1542,35 @@ function renderStats() {
     els.table.append(t);
   }
 
+  renderSpinners();
   renderTempo();
   renderTippKing();
   renderSaldo();
   renderDebtList();
   renderHonors();
+}
+// Am Rad: wer hat gedreht (seit 1.15.0, nur in der Statistik; erfasst auf Handys mit „Das bin ich“)
+function renderSpinners() {
+  const box = els.spinners;
+  box.replaceChildren();
+  const { rows, unknown } = ST.spinners(state, rangeStart());
+  const how = "Erfasst wird, wer am eigenen Handy „Saufen?“ drückt. Dafür muss das Handy wissen, wem es gehört (Kader → Einstellungen → „Das bin ich“).";
+  if (!rows.length) {
+    box.append(h("p", "empty", unknown ? `Bei ${unknown} ${unknown === 1 ? "Dreh" : "Drehs"} ist nicht bekannt, wer gedreht hat.` : "In diesem Zeitraum wurde noch nicht gedreht."));
+    box.append(h("p", "caption", how));
+    return;
+  }
+  const t = h("div", "table");
+  const head = h("div", "s-head");
+  ["Spieler", "Gedreht", "Selbst", "Andere"].forEach((x) => head.append(h("span", null, x)));
+  t.append(head);
+  for (const r of rows) {
+    const row = h("div", "s-row");
+    row.append(whoCell(r), h("span", "num", String(r.spins)), h("span", "num", String(r.self)), h("span", "num", String(r.spins - r.self)));
+    t.append(row);
+  }
+  box.append(t, h("p", "caption", "Gedreht: wie oft jemand „Saufen?“ gedrückt hat. Selbst: dabei sich selbst gezogen. " + how
+    + (unknown ? ` Ohne Angabe: ${unknown} ${unknown === 1 ? "Dreh" : "Drehs"}.` : "")));
 }
 /* Tippkönig: richtige Antworten im Tippspiel je Spieler (Zeitraum wie oben: Heute, Saison, Gesamt) */
 function renderJokers() {
@@ -1709,8 +1739,8 @@ function disarm() {
 }
 function renderSquad() {
   const me = zug.meName();
-  els.meInfo.textContent = me ? `Dieses Handy gehört ${me}. Bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.`
-    : "Noch nicht festgelegt. Bei der Zugfahrt sieht dann jeder seine eigenen Biere, Tipps und Fragen.";
+  els.meInfo.textContent = me ? `Dieses Handy gehört ${me}. Im Tippspiel steht dein Name oben, die Statistik merkt sich, wer gedreht hat, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.`
+    : "Noch nicht festgelegt. Dann steht dein Name im Tippspiel oben, die Statistik weiß, wer gedreht hat, und bei der Zugfahrt sieht jeder seine eigenen Biere, Tipps und Fragen.";
   els.meBtn.textContent = me ? "Ändern" : "Festlegen";
   const mode = viewMode();
   const running = !!state.round && (mode === "spin" || mode === "final") && !ui.playingId;
@@ -2449,15 +2479,22 @@ function tipMarks(id) {
 
 function renderTipBar() {
   const bar = els.tippBar;
-  if (tippOnly()) { bar.hidden = true; if (!els.stageTipp.hidden) renderTippOnly(); return; }
+  els.tippInvite.hidden = true;
+  if (tippOnly()) { bar.hidden = true; els.tippRow.hidden = true; if (!els.stageTipp.hidden) renderTippOnly(); return; }
   const g = tipGame();
   const mode = viewMode();
   const n = tipCount(g);
   const locked = g ? tipLocked(g) : false;
   const show = !!g && (mode === "idle" || mode === "spin") && !(locked && n === 0);
   bar.hidden = !show;
+  els.tippRow.hidden = !show;
   if (!show) return;
   bar.disabled = ui.spinning || ui.shooting || !!ui.sheetFor;
+  const me = meId();
+  const mine = !locked && !!me && !g.tips[me] && tipPeople(g).some((p) => p.id === me);   // mein eigener Tipp fehlt noch
+  els.tippInvite.hidden = !inviteDue(g, locked);
+  els.tippInvite.disabled = bar.disabled;
+  els.tippRow.classList.toggle("has-invite", !els.tippInvite.hidden);
   const m = g.match && g.match.id ? g.match : null;
   els.tippMatch.textContent = m ? `gegen ${m.opp}` + (locked ? "" : ` · ${kickText(m.kickoff)}`) : "";
   els.tippQs.replaceChildren();
@@ -2466,7 +2503,7 @@ function renderTipBar() {
   if (unsent) {
     sub = unsent === 1 ? "1 Tipp noch nicht gesendet" : `${unsent} Tipps noch nicht gesendet`;
   } else if (!locked) {
-    sub = n ? `${n} von ${Math.max(n, tipPeople(g).length)} getippt` : "Vor dem Anpfiff tippen";
+    sub = mine ? "Dein Tipp fehlt noch" : n ? `${n} von ${Math.max(n, tipPeople(g).length)} getippt` : "Vor dem Anpfiff tippen";
   } else {
     const done = TP.QUESTIONS.filter((q) => g.results[q.id]).length;
     sub = done === 3 ? "Alles entschieden" : `${done} von 3 entschieden`;
@@ -2476,12 +2513,21 @@ function renderTipBar() {
     }
   }
   els.tippSub.textContent = sub;
-  bar.classList.toggle("is-due", (!locked && n === 0) || unsent > 0);
+  bar.classList.toggle("is-due", (!locked && n === 0) || unsent > 0 || mine);
+}
+// Einladen-Knopf neben der Tippspiel-Leiste (seit 1.15.0): ab 2 Stunden vor dem Anpfiff, solange Stammspieler-Tipps fehlen
+const INVITE_BEFORE = 120 * 60000;
+function inviteDue(g, locked) {
+  if (!GROUP || !g || locked) return false;
+  const ko = g.match && g.match.id && g.match.kickoff;
+  if (!ko || Date.now() < ko - INVITE_BEFORE) return false;
+  return tipPeople(g).some((p) => !g.tips[p.id] && !p.guest);
 }
 
 /* Tipp-Fenster */
 function openTipp() {
   if (busyNow() || !els.revealSheet.hidden) return;
+  if (zug.askWho("Tippspiel", openTipp)) return;   // einmal pro Handy: wem gehört es? (dein Name steht dann oben)
   const g = ensureTipGame();
   if (!g) return;
   ui.tipDone = null;
@@ -2544,12 +2590,13 @@ function renderTipList(g) {
     els.tippBody.append(ok);
   }
   const ul = h("ul", "tipp-people");
-  const people = tipPeople(g);
+  const people = meFirst(tipPeople(g));
+  const me = meId();
   for (const p of people) {
     const done = !!g.tips[p.id];
     const waiting = done && SYNC.tipSent(state.id, p.id) === false;
     const li = h("li");
-    const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : ""));
+    const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : "") + (p.id === me ? " is-me" : ""));
     b.type = "button";
     b.style.setProperty("--c", p.color);
     const st = h("span", "tipp-state");
@@ -2562,6 +2609,7 @@ function renderTipList(g) {
     if (wheelOn && !p.guest && !isPresent(p.id)) meta.push("heute nicht da, tippt von zu Hause");
     if (wheelOn && outOfRound(p.id)) meta.push("schon raus: Tipps helfen einem Paten");
     if (p.guest) meta.unshift("Gast");
+    if (p.id === me) meta.unshift("Du");
     if (meta.length) nm.append(h("small", "player-meta", meta.join(" · ")));
     b.append(h("span", "dot"), nm, st);
     b.addEventListener("click", () => {
@@ -2894,6 +2942,11 @@ function openReveal(g, qid) {
   const body = els.revealBody;
   body.replaceChildren();
   const tippers = Object.keys(g.tips).map((pid) => tipPerson(g, pid));
+  const me = meId();
+  if (me && g.tips[me] && r.v !== "void") {
+    const ok = g.tips[me][qid] === r.v;
+    body.append(h("p", "rv-me " + (ok ? "is-right" : "is-wrong"), ok ? "Du lagst richtig." : "Du lagst daneben."));
+  }
   if (r.v === "void") {
     body.append(h("p", "rv-void", "Diese Frage zählt nicht. Kein Feld ändert sich."));
   } else {
@@ -3558,6 +3611,14 @@ function offerSnapshot() {
   offerRestore(b, "Automatische Kopie");
 }
 
+/* ---------- Wem gehört dieses Handy? (gemeinsam mit der Zugfahrt, js/zug.js) ---------- */
+function meId() { return zug.meId(); }
+// Eigener Name zuerst (Tippspiel), sonst bleibt die Reihenfolge
+function meFirst(list) {
+  const me = meId();
+  return me ? list.slice().sort((a, b) => (b.id === me) - (a.id === me)) : list;
+}
+
 /* ---------- Bereiche ---------- */
 const views = { game: $("view-game"), trip: $("view-trip"), stats: $("view-stats"), squad: $("view-squad") };
 // Zugfahrt (seit 1.14.0): eigener Reiter, Oberfläche in js/zug.js
@@ -3651,6 +3712,7 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
 }));
 els.champPill.addEventListener("click", () => { if (!ui.spinning && !ui.shooting) switchTab("stats"); });
 els.tippBar.addEventListener("click", openTipp);
+els.tippInvite.addEventListener("click", () => { const g = tipGame(); if (g && !busyNow()) shareText(tipShareText(g)); });
 els.meBtn.addEventListener("click", () => zug.openWho());
 els.joinForm.addEventListener("submit", (e) => {
   e.preventDefault();

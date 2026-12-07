@@ -889,3 +889,14 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
    Ein unsichtbarer Rand macht die Fläche, die auf Tippen reagiert, mindestens 44 px hoch und breit. */
 .champ-pill, .pill-btn, .round-icon { position: relative; }
 .champ-pill::after, .pill-btn::after, .round-icon::after { content: ""; position: absolute; inset: -6px -4px; }
+
+/* ---------- „Du“ im Tippspiel, Einladen-Knopf (seit 1.15.0) ---------- */
+.tipp-row { display: flex; gap: 8px; align-items: stretch; }
+.tipp-row .tipp-bar { flex: 1 1 auto; min-width: 0; }
+.tipp-invite { flex: none; height: auto; min-height: 48px; border-radius: 12px; background: var(--gold); color: var(--night); }
+/* Schmale Handys: Neben dem Einladen-Knopf reicht der Ball als Zeichen, der Platz gehört dem Text („Dein Tipp fehlt noch“) */
+@media (max-width: 420px) { .tipp-row.has-invite .tipp-title { display: none; } }
+.tipp-person.is-me { box-shadow: inset 4px 0 0 var(--gold); }
+.rv-me { margin: 0 0 10px; font-family: var(--font-label); font-weight: 700; font-size: 20px; }
+.rv-me.is-right { color: var(--good); }
+.rv-me.is-wrong { color: var(--bad); }

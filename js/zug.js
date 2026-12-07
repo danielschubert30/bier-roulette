@@ -91,6 +91,15 @@ export function createZug(ctx) {
     return id && st().players.some((p) => p.id === id) ? id : null;
   }
   function setMe(id) { lsSet(meKey, id); }
+  // Einmal pro Handy (und Gruppe) fragen, auch vom Tippspiel oder vom Rad aus (seit 1.15.0). Gibt true zurück, wenn gefragt wird;
+  // onDone läuft nach der Antwort (auch „herumgereicht“), nicht nach „Abbrechen“.
+  const askedKey = "fca-bier-roulette:me-asked:" + (ctx.group || "local");
+  function askWho(label, onDone) {
+    if (!ctx.group || meId() || lsGet(askedKey)) return false;
+    lsSet(askedKey, "1");
+    openSheet({ kind: "who", label, onDone });
+    return true;
+  }
   const person = (id) => st().players.find((p) => p.id === id) || { id, name: "Unbekannt", color: "#455a64", guest: false };
   const nameOf = (id) => person(id).name;
   // Mitfahrer in Kader-Reihenfolge
@@ -512,8 +521,9 @@ export function createZug(ctx) {
       stop: sheetStop, quiz: sheetQuiz, wwe: sheetWwe, maex: sheetMaex })[s.kind](s, t);
   }
 
-  function sheetWho() {
-    sheetBase("Zugfahrt", "Wer bist du?", "Wird nur auf diesem Handy gemerkt. Jedes Handy merkt sich seinen eigenen Namen, ändern geht jederzeit.");
+  function sheetWho(s) {
+    sheetBase(s.label || "Zugfahrt", "Wer bist du?", "Wird nur auf diesem Handy gemerkt, ändern geht jederzeit unter Kader → Einstellungen. Damit steht dein Name im Tippspiel oben, die Statistik weiß, wer gedreht hat, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.");
+    const done = () => { if (s.onDone) setTimeout(s.onDone, 0); };
     const me = meId();
     const t = trip();
     const ul = h("ul", "tipp-people");
@@ -526,14 +536,13 @@ export function createZug(ctx) {
         closeSheet();
         ctx.toast(`Gemerkt: Du bist ${p.name}.`);
         if (ctx.onMe) ctx.onMe();
+        done();
       }, p.id === me ? " is-done" : ""));
       ul.append(li);
     }
     if (!ps.length) ul.append(h("li", "empty", "Noch niemand im Kader."));
     els.body.append(ul);
-    if (me) {
-      els.body.append(btn("link-btn tipp-who", "Niemand, dieses Handy wird herumgereicht", () => { lsDel(meKey); closeSheet(); if (ctx.onMe) ctx.onMe(); }));
-    }
+    els.body.append(btn("link-btn tipp-who", "Niemand, dieses Handy wird herumgereicht", () => { lsDel(meKey); closeSheet(); if (ctx.onMe) ctx.onMe(); done(); }));
     single("Abbrechen");
   }
 
@@ -1122,7 +1131,9 @@ export function createZug(ctx) {
       els.root.scrollTop = 0;
       if (ctx.group && running() && !meId() && !Z.askedWho) { Z.askedWho = true; openSheet({ kind: "who" }); }
     },
-    openWho: () => openSheet({ kind: "who" }),
+    openWho: () => openSheet({ kind: "who", label: "Dieses Handy" }),
+    askWho,
+    meId,
     meName: () => { const id = meId(); return id ? nameOf(id) : null; }
   };
 }

@@ -68,6 +68,7 @@
           </div>
         </div>
         <ul class="pot" id="pot" aria-label="Wer noch im Topf ist"></ul>
+        <div class="tipp-row" id="tippRow" hidden>
         <button type="button" class="tipp-bar" id="tippBar" hidden aria-haspopup="dialog">
           <svg class="tipp-ico" aria-hidden="true"><use href="#i-ball"/></svg>
           <span class="tipp-main">
@@ -77,6 +78,8 @@
           <span class="tipp-qs" id="tippQs" aria-hidden="true"></span>
           <svg class="tipp-chev" aria-hidden="true"><use href="#i-chev"/></svg>
         </button>
+        <button type="button" class="mini-btn tipp-invite" id="tippInvite" hidden aria-label="Wer noch nicht getippt hat, per WhatsApp einladen">Einladen</button>
+        </div>
         <div class="notices" id="notices"></div>
       </div>
 
@@ -146,6 +149,9 @@
       <div class="kpis" id="kpis"></div>
       <div id="table"></div>
       <p class="caption">Geholt: wie oft jemand dran war, Bierschulden und verlorene Finals eingerechnet. Titel: gewonnene Finals.</p>
+
+      <h2 class="section-title">Am Rad</h2>
+      <div id="spinners"></div>
 
       <h2 class="section-title">Biertempo</h2>
       <div id="tempo"></div>

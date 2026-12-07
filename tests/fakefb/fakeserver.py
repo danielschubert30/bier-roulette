@@ -1,4 +1,8 @@
 import json
+# Für Tests, die nicht „Wer bist du?“ prüfen: die einmalige Frage beim ersten Drehen oder Tippen gilt als schon gestellt
+# (seit 1.15.0). Einbinden mit ctx.add_init_script(SKIP_WHO).
+SKIP_WHO = """(() => { const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function (k) { return String(k).startsWith('fca-bier-roulette:me-asked:') ? '1' : get.call(this, k); }; })();"""
 class FakeFirestore:
     """Test-Datenbank: Dokumente mit Versionen, Transaktionen, Abfrage von Änderungen."""
     def __init__(self):
