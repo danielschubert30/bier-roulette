@@ -68,6 +68,13 @@ eq("gleiche Frage, gleiche Reihenfolge", T.optOrder("qX"), T.optOrder("qX"));
 const w = { id: "w1", kind: "wwe", q: "?", ans: { a: { v: "c" }, b: { v: "c" }, c: { v: "a" }, d: { v: "b" } } };
 eq("Wer würde eher: meiste Stimmen", [T.wweResult(w).top, T.wweResult(w).rows[0].n], [["c"], 2]);
 eq("alle geantwortet?", [T.allAnswered({ members: { a: 1, b: 1 } }, { ans: { a: {} } }), T.allAnswered({ members: { a: 1 } }, { ans: { a: {} } })], [false, true]);
+// Aussetzen
+const tOut = { members: { a: 1, b: 1, c: 1 }, out: { quiz: { c: 9 }, wwe: {} } };
+eq("Aussetzer wird beim Quiz nicht abgewartet", T.allAnswered(tOut, { kind: "quiz", ans: { a: {}, b: {} } }), true);
+eq("bei Wer würde eher schon", T.allAnswered(tOut, { kind: "wwe", ans: { a: {}, b: {} } }), false);
+eq("ohne eine Antwort nie fertig", T.allAnswered({ members: { a: 1 }, out: { quiz: { a: 1 } } }, { kind: "quiz", ans: {} }), false);
+eq("Mitspieler ohne Aussetzer", [T.playerIds(tOut, "quiz"), T.playerIds(tOut, "wwe")], [["a", "b"], ["a", "b", "c"]]);
+eq("alte Fahrt ohne Liste: niemand setzt aus", T.isOut({ members: { a: 1 } }, "quiz", "a"), false);
 eq("Quizfragen: je 4 verschiedene Antworten", FCA_QUIZ.every((x) => x.a.length === 4 && new Set(x.a).size === 4 && x.q.length <= 100), true);
 eq("Quizfragen: keine doppelt", new Set(FCA_QUIZ.map((x) => x.q)).size, FCA_QUIZ.length);
 eq("Wer würde eher: keine doppelt", new Set(WWE_QUESTIONS).size, WWE_QUESTIONS.length);
@@ -90,6 +97,8 @@ eq("Station ohne Name raus, Tipp unter 0 raus", [Object.keys(t.stops), Object.ke
 eq("Quiz mit einer Antwort raus, Antwort 9 raus", [Object.keys(t.qs).sort(), Object.keys(t.qs.q1.ans)], [["q1", "q3"], ["p1"]]);
 eq("offene Frage zeigt auf gelöschte: keine", t.cur, { quiz: null, wwe: "q3" });
 eq("Mäxchen-Niederlage", T.maexLosses(t), { p1: 1 });
+eq("Aussetz-Liste geprüft", T.normTrip({ ...raw, out: { quiz: { p1: 5, "bad id!": 1 }, wwe: "x", foo: { p2: 1 } } }).out, { quiz: { p1: 5 }, wwe: {} });
+eq("ohne Liste: leer", t.out, { quiz: {}, wwe: {} });
 eq("ohne Kennung keine Fahrt", T.normTrip({ name: "x" }), null);
 const tab = T.tripTable(t).find((r) => r.pid === "p1");
 eq("Bilanz p1", [tab.beers, tab.maex], [1, 1]);
@@ -119,6 +128,10 @@ eq("neue Fahrt dort schlägt alte hier", [m.value.trip.id, Object.keys(m.value.t
 const B2 = comp({ ...base, beers: { b1: { id: "b1", pid: "p1", at: 5 } } });
 m = merge3(B2, comp(base), comp({ ...base, beers: { b1: { id: "b1", pid: "p1", at: 5 } }, members: { p1: 1, p2: 1, p3: 7 } }));
 eq("zurückgenommenes Bier bleibt weg", Object.keys(m.value.trip.beers), []);
+// Zwei Handys: hier setzt p1 aus, dort p2; dort spielt p3 wieder mit
+const B3 = comp({ ...base, out: { quiz: { p3: 1 }, wwe: {} } });
+m = merge3(B3, comp({ ...base, out: { quiz: { p3: 1, p1: 5 }, wwe: {} } }), comp({ ...base, out: { quiz: {}, wwe: { p2: 6 } } }));
+eq("Aussetzen von zwei Handys zusammengeführt", [m.conflict, m.value.trip.out], [false, { quiz: { p1: 5 }, wwe: { p2: 6 } }]);
 // Fahrt und Drehen gleichzeitig: kein Zusammenstoß
 const withRound = (trip) => sharedOf(normComp({ id: "c1", name: "FCA", players: [{ id: "p1", name: "A" }, { id: "p2", name: "B" }], trip,
   round: { id: "r1", startedAt: 1, pot: [{ id: "p1", name: "A" }, { id: "p2", name: "B" }], picks: [] } }, "FCA", true));

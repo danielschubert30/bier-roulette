@@ -10,6 +10,7 @@
 //   qs:      {id: {id, kind: quiz|wwe, q, a, at, end, ans: {pid: {v, at}}}}          Quiz- und Wer-würde-eher-Fragen
 //   cur:     {quiz: id | null, wwe: id | null}  gerade offene Frage je Spiel
 //   maex:    {id: {id, pid, at, n}}             verlorene Mäxchen-Runden (n = Schlucke)
+//   out:     {quiz: {pid: Zeit}, wwe: {pid: Zeit}}  wer bei Quiz bzw. Wer würde eher aussetzt (seit 1.14.0)
 // }
 // Alles, was mehrere Handys gleichzeitig ändern können, steht als Objekt mit eigener id. So gehen beim
 // Zusammenführen (js/sync.js, mergeTrip) keine gleichzeitigen Biere, Tipps oder Antworten verloren.
@@ -78,8 +79,15 @@ export function normTrip(raw) {
       return o;
     }, 400),
     cur: { quiz: null, wwe: null },
-    maex: eachValid(raw.maex, (k, v) => (ID.test(String(v.pid || "")) ? { id: k, pid: String(v.pid), at: ts(v.at), n: int(v.n, 1, 3) || 1 } : null), 600)
+    maex: eachValid(raw.maex, (k, v) => (ID.test(String(v.pid || "")) ? { id: k, pid: String(v.pid), at: ts(v.at), n: int(v.n, 1, 3) || 1 } : null), 600),
+    out: { quiz: {}, wwe: {} }
   };
+  if (isObj(raw.out)) {
+    for (const k of ["quiz", "wwe"]) {
+      if (!isObj(raw.out[k])) continue;
+      for (const [pid, at] of Object.entries(raw.out[k])) if (ID.test(pid)) t.out[k][pid] = ts(at) || 1;
+    }
+  }
   if (isObj(raw.members)) {
     for (const [pid, at] of Object.entries(raw.members)) if (ID.test(pid)) t.members[pid] = ts(at) || 1;
   }
@@ -95,6 +103,9 @@ export function normTrip(raw) {
 /* ---------- Mitfahrer ---------- */
 export const memberIds = (t) => (t ? Object.keys(t.members) : []);
 export const isMember = (t, pid) => !!t && !!pid && !!t.members[pid];
+// Aussetzen bei Quiz oder Wer würde eher: wird nicht abgewartet und steht bei Wer würde eher nicht zur Wahl
+export const isOut = (t, kind, pid) => !!t && !!t.out && !!t.out[kind] && !!t.out[kind][pid];
+export const playerIds = (t, kind) => memberIds(t).filter((pid) => !isOut(t, kind, pid));
 
 /* ---------- Bier-Vorrat ---------- */
 export const supplyOf = (t) => Object.values(t.supply).reduce((s, x) => s + x.n, 0);
@@ -173,7 +184,8 @@ export function optOrder(id) {
   return o;
 }
 export const answered = (q) => Object.keys(q.ans);
-export const allAnswered = (t, q) => memberIds(t).length > 0 && memberIds(t).every((pid) => !!q.ans[pid]);
+// Fertig, sobald alle geantwortet haben, die nicht aussetzen (und mindestens einer geantwortet hat)
+export const allAnswered = (t, q) => Object.keys(q.ans).length > 0 && playerIds(t, q.kind).every((pid) => !!q.ans[pid]);
 export function quizResult(q) {
   const right = [], wrong = [];
   for (const [pid, x] of Object.entries(q.ans)) (x.v === 0 ? right : wrong).push(pid);

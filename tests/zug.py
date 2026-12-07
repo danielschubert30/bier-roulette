@@ -14,7 +14,7 @@ results, errors = [], []
 now = int(time.time() * 1000)
 
 def check(name, ok, info=""):
-    results.append(ok)
+    ok = bool(ok); results.append(ok)
     print(("ok   " if ok else "FEHLER ") + name + (f"  ({info})" if info else ""), flush=True)
 
 def route_fake(route):
@@ -162,6 +162,47 @@ with sync_playwright() as p:
     sheet_btn(A, "Fertig")
     B.wait_for_timeout(1000)
     check("B sieht das Ergebnis im offenen Fenster", "Cousin trinkt 2 Schlucke" in B.locator("#zugBody").inner_text().replace("\n", " ").replace("\xa0", " "))
+    sheet_btn(B, "Fertig")
+
+    # 4b) Aussetzen: Emilio (ohne Handy) setzt beim Quiz aus, Cousin (B) bei Wer würde eher
+    A.locator(".z-tile", has_text="FCA-Quiz").click(); A.wait_for_timeout(250)
+    check("Auflösungsseite hat „Ich setze aus“", A.locator("#zugBody .link-btn", has_text="Ich setze aus").count() == 1)
+    sheet_btn(A, "Nächste Frage")
+    q2 = trip()["qs"][trip()["cur"]["quiz"]]
+    A.locator("#zugBody .tipp-person", has_text="Emilio").click(); A.wait_for_timeout(200)
+    A.locator("#zugBody .link-btn", has_text="Emilio setzt aus").click(); A.wait_for_timeout(400)
+    body = A.locator("#zugBody").inner_text().replace("\n", " ")
+    check("Emilio setzt aus: in der Liste markiert, Zähler 0 von 2", "setzt aus" in A.locator("#zugBody .tipp-person.is-out").inner_text().lower() and "0 von 2" in body, body[:160])
+    check("Auf dem Server: Emilio setzt beim Quiz aus", list(trip()["out"]["quiz"]) == ["p4"], str(trip().get("out")))
+    A.locator("#zugBody .z-opt", has_text=q2["a"][0]).first.click(); A.wait_for_timeout(300)
+    sheet_btn(A, "Fertig")
+    B.wait_for_timeout(1200)
+    B.locator(".z-tile", has_text="FCA-Quiz").click(); B.wait_for_timeout(250)
+    B.locator("#zugBody .z-opt", has_text=q2["a"][1]).first.click(); B.wait_for_timeout(1500)
+    check("Ohne Emilio aufgelöst, sobald Schubi und Cousin geantwortet haben", "Auflösung" in txt(B, "#zugLabel") and trip()["qs"][q2["id"]].get("end"), txt(B, "#zugLabel"))
+    sheet_btn(B, "Fertig")
+    B.locator(".z-tile", has_text="Wer würde").click(); B.wait_for_timeout(250)
+    B.locator("#zugBody .link-btn", has_text="Ich setze aus").click(); B.wait_for_timeout(400)
+    check("B setzt bei Wer würde eher aus: Hinweis mit „Wieder mitspielen“", vis(B, "#zugBody .z-out") and "Wieder mitspielen" in txt(B, "#zugBody .z-out"), txt(B, "#zugBody .z-out") if vis(B, "#zugBody .z-out") else "")
+    sheet_btn(B, "Fertig")
+    check("Kachel auf B: „du setzt aus“", "du setzt aus" in B.locator(".z-tile", has_text="Wer würde").inner_text())
+    A.wait_for_timeout(1200); clear_toasts(B)
+    A.locator(".z-tile", has_text="Wer würde").click(); A.wait_for_timeout(250)
+    sheet_btn(A, "Nächste Frage")
+    opts = [x.strip() for x in A.locator("#zugBody .z-opt").all_inner_texts()]
+    check("Cousin steht nicht zur Wahl", opts == ["Emilio", "Schubi"] and "0 von 2" in A.locator("#zugBody").inner_text(), str(opts))
+    B.wait_for_timeout(1500)
+    check("B: kein Punkt und keine Meldung zur neuen Frage", not vis(B, "#tripDot") and not any("Wer würde eher" in x for x in toasts(B)), str(toasts(B)))
+    A.locator("#zugBody .z-opt", has_text="Emilio").click(); A.wait_for_timeout(250)
+    A.locator("#zugBody .tipp-person", has_text="Emilio").click(); A.wait_for_timeout(200)
+    A.locator("#zugBody .z-opt", has_text="Schubi").click(); A.wait_for_timeout(1200)
+    A.screenshot(path=f"{OUT}/z-2b-aussetzen.png")
+    check("Ohne Cousin aufgelöst", "Auflösung" in txt(A, "#zugLabel"), txt(A, "#zugLabel"))
+    sheet_btn(A, "Fertig")
+    B.locator(".z-tile", has_text="Wer würde").click(); B.wait_for_timeout(250)
+    B.screenshot(path=f"{OUT}/z-2c-aussetzen-b.png")
+    B.locator("#zugBody .z-out .mini-btn", has_text="Wieder mitspielen").click(); B.wait_for_timeout(1500)
+    check("B spielt wieder mit", trip()["out"]["wwe"] == {} and not vis(B, "#zugBody .z-out"), str(trip().get("out")))
     sheet_btn(B, "Fertig")
 
     # 5) Verspätungs-Tipp: A trägt Station ein, beide tippen verdeckt, B löst auf

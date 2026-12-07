@@ -114,6 +114,7 @@ Für die Bahnfahrt zum Auswärtsspiel. Eigener Reiter „Zug“, unabhängig vom
 - [x] **G6 Wer würde eher …?** 60 Fragen. Jeder stimmt auf seinem Handy für einen Mitfahrer, die Stimmen sind erst nach der Auflösung zu sehen. Vorschlag: Wer die meisten Stimmen hat, trinkt so viele Schlucke, wie er Stimmen hat.
 - [x] **G7 Mäxchen digital:** Läuft auf einem Handy, das reihum geht (klappt auch ohne Netz). Würfel als Bild, wählbar sind nur höhere Ansagen, beim Weitergeben sind die Würfel verdeckt. Glauben und würfeln oder aufdecken; ein echtes Mäxchen zählt doppelt. Verlorene Runden kommen in die gemeinsame Bilanz.
 - [x] **G8 Bilanz der Fahrt:** Tabelle auf allen Handys gleich: Biere, richtige Quiz-Antworten, Verspätungs-Treffer (am nächsten dran), verlorene Mäxchen-Runden.
+- [x] **G9 Aussetzen** (entschieden 07.12.2026): Bei Quiz und Wer würde eher kann jeder auf seinem Handy „Ich setze aus“ tippen (für jemanden ohne Handy über seinen Namen), „Wieder mitspielen“ holt ihn zurück. Wer aussetzt, wird bei der Auflösung nicht abgewartet, steht bei Wer würde eher nicht zur Wahl und bekommt keine Hinweise. Mäxchen: Mitspieler werden beim Start ausgewählt. Verspätungs-Tipp: Wer nicht tippt, wird nicht gewertet.
 
 ## Ideen-Speicher (noch nicht beauftragt)
 

@@ -172,7 +172,7 @@ export function createZug(ctx) {
   /* ---------- Fahrt starten und beenden ---------- */
   function startTrip(d) {
     const now = Date.now();
-    const t = { id: uid("t"), name: T.cleanText(d.name, T.MAX_TRIP_NAME), startedAt: now, endedAt: null, members: {}, supply: {}, beers: {}, stops: {}, qs: {}, cur: { quiz: null, wwe: null }, maex: {} };
+    const t = { id: uid("t"), name: T.cleanText(d.name, T.MAX_TRIP_NAME), startedAt: now, endedAt: null, members: {}, supply: {}, beers: {}, stops: {}, qs: {}, cur: { quiz: null, wwe: null }, maex: {}, out: { quiz: {}, wwe: {} } };
     for (const id of d.members) t.members[id] = now;
     if (d.beers > 0) { const sid = uid("s"); t.supply[sid] = { id: sid, n: d.beers, at: now }; }
     st().trip = t;
@@ -234,6 +234,21 @@ export function createZug(ctx) {
       if (T.allAnswered(t, x)) x.end = Date.now();
     });
   }
+  // Aussetzen bei Quiz oder Wer würde eher. Hat danach jeder Mitspieler geantwortet, wird die Frage aufgelöst.
+  function setOut(kind, pid, on) {
+    change((t) => {
+      if (!t.out) t.out = { quiz: {}, wwe: {} };
+      if (!t.out[kind]) t.out[kind] = {};
+      if (on) t.out[kind][pid] = Date.now(); else delete t.out[kind][pid];
+      const q = curQ(kind, t);
+      if (on && q && !q.end && T.allAnswered(t, q)) q.end = Date.now();
+    });
+    const me = pid === meId();
+    const game = kind === "quiz" ? "beim Quiz" : "bei Wer würde eher";
+    ctx.toast(on ? (me ? `Du setzt ${game} aus.` : `${nameOf(pid)} setzt ${game} aus.`) : (me ? "Du spielst wieder mit." : `${nameOf(pid)} spielt wieder mit.`));
+  }
+  // Wie viele der Mitspieler (ohne Aussetzer) haben geantwortet
+  const answeredOf = (t, q) => T.playerIds(t, q.kind).filter((pid) => q.ans[pid]).length;
   function reveal(q) {
     change((t) => { const x = t.qs[q.id]; if (x && !x.end) x.end = Date.now(); });
   }
@@ -245,7 +260,7 @@ export function createZug(ctx) {
   function todo(t = trip(), me = meId(), now = Date.now()) {
     const out = { quiz: false, wwe: false, stops: 0 };
     if (!t || t.endedAt || !me || !T.isMember(t, me)) return out;
-    for (const k of ["quiz", "wwe"]) { const q = openQ(k, t); if (q && !q.ans[me]) out[k] = true; }
+    for (const k of ["quiz", "wwe"]) { const q = openQ(k, t); if (q && !q.ans[me] && !T.isOut(t, k, me)) out[k] = true; }
     out.stops = T.stopList(t).filter((s) => T.stopOpen(s, now) && !s.tips[me]).length;
     return out;
   }
@@ -412,11 +427,11 @@ export function createZug(ctx) {
     const qSub = (kind, idle) => {
       const q = openQ(kind, t);
       const n = T.qList(t, kind).length;
+      const out = me && T.isOut(t, kind, me) ? " · du setzt aus" : "";
       if (q) {
-        const a = Object.keys(q.ans).length;
-        return `Frage ${n} läuft · ${a} von ${members(t).length} ${kind === "quiz" ? "haben geantwortet" : "haben abgestimmt"}` + (td[kind] ? " · du fehlst noch" : "");
+        return `Frage ${n} läuft · ${answeredOf(t, q)} von ${T.playerIds(t, kind).length} ${kind === "quiz" ? "haben geantwortet" : "haben abgestimmt"}` + (td[kind] ? " · du fehlst noch" : out);
       }
-      return n ? `${n} ${n === 1 ? "Frage" : "Fragen"} gespielt · nächste Frage starten` : idle;
+      return (n ? `${n} ${n === 1 ? "Frage" : "Fragen"} gespielt · nächste Frage starten` : idle) + out;
     };
     box.append(tile("i-quiz", "FCA-Quiz", qSub("quiz", "Wer kennt den FCA am besten?"), td.quiz, () => openSheet({ kind: "quiz" })));
     box.append(tile("i-vote", "Wer würde eher …?", qSub("wwe", "Alle zeigen auf einen. Wer trinkt?"), td.wwe, () => openSheet({ kind: "wwe" })));
@@ -571,7 +586,7 @@ export function createZug(ctx) {
     return ul;
   }
   function sheetMembers(s, t) {
-    sheetBase("Zugfahrt", "Wer fährt mit?", "Mitfahrer spielen mit. Bei Quiz und Wer würde eher wird aufgelöst, sobald alle Mitfahrer geantwortet haben.");
+    sheetBase("Zugfahrt", "Wer fährt mit?", "Mitfahrer spielen mit. Bei Quiz und Wer würde eher wird aufgelöst, sobald alle geantwortet haben, die nicht aussetzen.");
     const set = new Set(T.memberIds(t));
     els.body.append(memberSwitches(set, () => {
       change((x) => {
@@ -795,12 +810,14 @@ export function createZug(ctx) {
       const last = lastDoneQ(kind, t);
       if (!last) {
         sheetBase(label, kind === "quiz" ? "FCA-Quiz" : "Wer würde eher …?", RULES[kind]);
+        outToggle(kind, t, me);
         els.actions.append(btn("sheet-undo", "Fertig", closeSheet), btn("sheet-next", "Erste Frage", () => newQuestion(kind)));
         return;
       }
       sheetBase(`${label} · Auflösung`, last.q, null);
       els.title.className = "z-qtext";
       if (kind === "quiz") quizReveal(last); else wweReveal(last);
+      outToggle(kind, t, me);
       els.actions.append(btn("sheet-undo", "Fertig", closeSheet), btn("sheet-next", "Nächste Frage", () => newQuestion(kind)));
       return;
     }
@@ -813,46 +830,53 @@ export function createZug(ctx) {
       line.append(h("span", null, kind === "quiz" ? "Antwort von" : "Stimme von"), chip(p));
       if (Z.as && me) line.append(btn("link-btn", "Zurück zu mir", () => { Z.as = null; renderSheet(); }));
       els.body.append(line);
-      const mine = q.ans[who];
-      const opts = h("div", kind === "quiz" ? "z-opts" : "z-opts z-opts-2");
-      if (kind === "quiz") {
-        for (const i of T.optOrder(q.id)) {
-          const b = btn("z-opt", q.a[i], () => { answer(q, who, i); afterAnswer(); });
-          b.setAttribute("aria-pressed", String(!!mine && mine.v === i));
-          opts.append(b);
-        }
+      if (T.isOut(t, kind, who)) {
+        outBox(kind, who, who === me);
       } else {
-        for (const c of mem) {
-          const b = h("button", "z-opt z-opt-p");
-          b.type = "button";
-          b.style.setProperty("--c", c.color);
-          b.append(h("span", "dot"), h("span", null, c.name));
-          b.setAttribute("aria-pressed", String(!!mine && mine.v === c.id));
-          b.addEventListener("click", () => { answer(q, who, c.id); afterAnswer(); });
-          opts.append(b);
+        const mine = q.ans[who];
+        const opts = h("div", kind === "quiz" ? "z-opts" : "z-opts z-opts-2");
+        if (kind === "quiz") {
+          for (const i of T.optOrder(q.id)) {
+            const b = btn("z-opt", q.a[i], () => { answer(q, who, i); afterAnswer(); });
+            b.setAttribute("aria-pressed", String(!!mine && mine.v === i));
+            opts.append(b);
+          }
+        } else {
+          for (const c of mem.filter((c) => !T.isOut(t, "wwe", c.id))) {
+            const b = h("button", "z-opt z-opt-p");
+            b.type = "button";
+            b.style.setProperty("--c", c.color);
+            b.append(h("span", "dot"), h("span", null, c.name));
+            b.setAttribute("aria-pressed", String(!!mine && mine.v === c.id));
+            b.addEventListener("click", () => { answer(q, who, c.id); afterAnswer(); });
+            opts.append(b);
+          }
         }
+        els.body.append(opts);
+        if (mine) els.body.append(h("p", "tipp-ok", kind === "quiz" ? "Gespeichert. Ändern geht bis zur Auflösung." : "Abgestimmt. Ändern geht bis zur Auflösung."));
+        els.body.append(btn("link-btn tipp-who", who === me ? "Ich setze aus" : `${person(who).name} setzt aus`, () => { Z.as = null; setOut(kind, who, true); }));
       }
-      els.body.append(opts);
-      if (mine) els.body.append(h("p", "tipp-ok", kind === "quiz" ? "Gespeichert. Ändern geht bis zur Auflösung." : "Abgestimmt. Ändern geht bis zur Auflösung."));
     } else {
       els.body.append(h("p", "z-sub", kind === "quiz" ? "Wer antwortet?" : "Wer stimmt ab?"));
     }
     // Stand: wer hat schon (verdeckt)
     const a = Object.keys(q.ans).length;
-    els.body.append(h("p", "z-sub", `${a} von ${mem.length} ${kind === "quiz" ? "haben geantwortet" : "haben abgestimmt"}`));
+    els.body.append(h("p", "z-sub", `${answeredOf(t, q)} von ${T.playerIds(t, kind).length} ${kind === "quiz" ? "haben geantwortet" : "haben abgestimmt"}`));
     const ul = h("ul", "tipp-people");
     for (const p of mem) {
       const done = !!q.ans[p.id];
+      const out = T.isOut(t, kind, p.id);
       const li = h("li");
-      li.append(personBtn(p, stateTag(done, "fertig", kind === "quiz" ? "Antworten" : "Abstimmen"), () => {
+      const tag = out ? h("span", "tipp-state", "setzt aus") : stateTag(done, "fertig", kind === "quiz" ? "Antworten" : "Abstimmen");
+      li.append(personBtn(p, tag, () => {
         Z.as = p.id === me ? null : p.id;
         renderSheet();
         els.sheet.scrollTop = 0;
-      }, done ? " is-done" : ""));
+      }, out ? " is-out" : done ? " is-done" : ""));
       ul.append(li);
     }
     els.body.append(ul);
-    els.body.append(h("p", "caption", RULES[kind] + " Aufgelöst wird, sobald alle Mitfahrer dran waren. Name antippen: für jemanden ohne Handy."));
+    els.body.append(h("p", "caption", RULES[kind] + " Aufgelöst wird, sobald alle dran waren, die nicht aussetzen. Name antippen: für jemanden ohne Handy."));
     const key = "reveal-" + kind;
     const all = T.allAnswered(t, q);
     els.actions.append(
@@ -863,6 +887,20 @@ export function createZug(ctx) {
       }),
       btn("sheet-next", "Fertig", closeSheet)
     );
+  }
+  // Aussetzen: Hinweis mit „Wieder mitspielen“
+  function outBox(kind, pid, isMe) {
+    const box = h("div", "z-out");
+    box.append(h("p", null, isMe ? "Du setzt bei diesem Spiel aus. Du wirst nicht abgewartet" + (kind === "wwe" ? " und stehst nicht zur Wahl." : ".")
+      : `${nameOf(pid)} setzt bei diesem Spiel aus.`));
+    box.append(btn("mini-btn", isMe ? "Wieder mitspielen" : `${nameOf(pid)} spielt wieder mit`, () => { Z.as = null; setOut(kind, pid, false); }));
+    els.body.append(box);
+  }
+  // Auf der Start- und Auflösungsseite: eigener Schalter
+  function outToggle(kind, t, me) {
+    if (!me || !T.isMember(t, me)) return;
+    if (T.isOut(t, kind, me)) outBox(kind, me, true);
+    else els.body.append(btn("link-btn tipp-who", "Ich setze aus", () => setOut(kind, me, true)));
   }
   function afterAnswer() {
     // Handy wird herumgereicht: nach der Antwort zurück zur Liste bzw. zu mir
@@ -1041,7 +1079,7 @@ export function createZug(ctx) {
           const id = t.cur[kind];
           const q = id && t.qs[id];
           const watching = Z.sheet && Z.sheet.kind === kind;
-          if (!q || watching) continue;
+          if (!q || watching || T.isOut(t, kind, meId())) continue;
           if (!q.end && old.cur[kind] !== id) msgs.push(kind === "quiz" ? "Neue Quizfrage. Antworten im Reiter „Zug“." : "Neue Frage: Wer würde eher …? Abstimmen im Reiter „Zug“.");
           else if (q.end && old.qs[id] && !old.qs[id].end) {
             if (kind === "quiz") msgs.push(`Quiz aufgelöst. Richtig war: ${q.a[0]}.`);

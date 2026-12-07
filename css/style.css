@@ -838,6 +838,12 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .z-rv-v { font-family: var(--font-label); font-weight: 700; font-size: 15px; color: var(--chalk-2); white-space: nowrap; }
 .z-asline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-label); font-weight: 700; font-size: 15px; color: var(--chalk-3); }
 .z-asline .link-btn { margin-left: auto; }
+/* Aussetzen bei Quiz / Wer würde eher */
+.tipp-person.is-out { border: 1px dashed var(--chalk-4); background: transparent; }
+.tipp-person.is-out .player-name { color: var(--chalk-3); }
+.tipp-person.is-out .tipp-state { background: transparent; color: var(--chalk-3); padding: 0 4px; }
+.z-out { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--chalk-4); background: var(--surface-2); }
+.z-out p { margin: 0; color: var(--chalk-2); font-weight: 600; line-height: 1.35; }
 .z-qtext { margin: 2px 0 8px; font-family: var(--font-label); font-weight: 700; font-size: 23px; line-height: 1.2; text-wrap: balance; }
 .z-opts { display: flex; flex-direction: column; gap: 8px; }
 .z-opts-2 { display: grid; grid-template-columns: 1fr 1fr; }
