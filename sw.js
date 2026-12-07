@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline-fähig (schlechtes Netz im Stadion).
 // Bei jeder Veröffentlichung VERSION hochzählen, damit Handys die neue Fassung laden.
-const VERSION = "v1.13.1";
+const VERSION = "v1.14.0";
 const CACHE = "bier-roulette-" + VERSION;
 const SHELL = [
   "./",
@@ -13,6 +13,8 @@ const SHELL = [
   "js/content.js",
   "js/tipp.js",
   "js/sync.js",
+  "js/trip.js",
+  "js/zug.js",
   "vendor/firebase/firebase-app.js",
   "vendor/firebase/firebase-auth.js",
   "vendor/firebase/firebase-firestore.js",

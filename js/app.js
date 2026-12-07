@@ -4,9 +4,10 @@ import * as SYNC from "./sync.js";
 import { createWheel, weightedIndex } from "./wheel.js";
 import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
+import { createZug } from "./zug.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.13.1";
+const APP_VERSION = "1.14.0";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -49,7 +50,8 @@ const els = {
   syncDot: $("syncDot"), storeNote: $("storeNote"), groupInfo: $("groupInfo"), groupActions: $("groupActions"),
   joinForm: $("joinForm"), joinInput: $("joinInput"), connectForm: $("connectForm"), connectInput: $("connectInput"),
   groupSheet: $("groupSheet"), groupTitle: $("groupTitle"), groupText: $("groupText"), groupLink: $("groupLink"),
-  groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn")
+  groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn"),
+  zugSheet: $("zugSheet"), meInfo: $("meInfo"), meBtn: $("meBtn")
 };
 
 // Gemeinsame Runde? (Einladungslink mit ?g=… oder früher beigetreten). Sonst wie bisher nur auf diesem Handy.
@@ -1963,6 +1965,10 @@ function disarm() {
   ui.armed = null;
 }
 function renderSquad() {
+  const me = zug.meName();
+  els.meInfo.textContent = me ? `Dieses Handy gehört ${me}. Bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.`
+    : "Noch nicht festgelegt. Bei der Zugfahrt sieht dann jeder seine eigenen Biere, Tipps und Fragen.";
+  els.meBtn.textContent = me ? "Ändern" : "Festlegen";
   const mode = viewMode();
   const running = !!state.round && (mode === "spin" || mode === "final") && !ui.playingId;
   const activeN = activePlayers().length;
@@ -2123,7 +2129,7 @@ function removePlayer(id) {
 
 /* ---------- Fenster ---------- */
 function syncBackdrop() {
-  els.sheetBackdrop.hidden = ![els.sheet, els.presenceSheet, els.compSheet, els.pinSheet, els.tippSheet, els.revealSheet, els.groupSheet].some((x) => !x.hidden);
+  els.sheetBackdrop.hidden = ![els.sheet, els.presenceSheet, els.compSheet, els.pinSheet, els.tippSheet, els.revealSheet, els.groupSheet, els.zugSheet].some((x) => !x.hidden);
 }
 
 /* ---------- Biertempo ---------- */
@@ -3366,13 +3372,14 @@ async function drainRemote() {
   }
   drainRemote();
 }
-const otherSheetOpen = () => [els.presenceSheet, els.compSheet, els.pinSheet, els.tippSheet, els.revealSheet, els.groupSheet].some((x) => !x.hidden);
+const otherSheetOpen = () => [els.presenceSheet, els.compSheet, els.pinSheet, els.tippSheet, els.revealSheet, els.groupSheet, els.zugSheet].some((x) => !x.hidden);
 async function applyRemote({ c, shared, info }) {
   if (c !== state) {
     assignShared(c, shared);
     if (!els.compSheet.hidden) renderCompList();
     return;
   }
+  const oldTrip = state.trip;   // Zugfahrt: neue Fragen, Auflösungen und Stationen melden
   const ev = remoteEvents({ round: state.round, pending: state.pending }, shared);
   const through = ev.pick && ev.pick.free ? ev.pick : null;   // letzter Gast ist durch: kein Dreh
   if (through) delete ev.pick;
@@ -3406,6 +3413,7 @@ async function applyRemote({ c, shared, info }) {
     if (ev.pick && !otherSheetOpen() && !ui.sheetFor) showRemotePick(ev.pick);
   }
   if (info.dropped && !info.quiet) toast("Ein anderes Handy war schneller. Der Stand ist wieder aktuell.");
+  else if (state === c) zug.afterRemote(oldTrip);
 }
 async function remoteSpin(pick, shared) {
   if (ui.sheetFor) closeSheet();
@@ -3711,9 +3719,16 @@ async function doJoin(code) {
 }
 
 /* ---------- Bereiche ---------- */
-const views = { game: $("view-game"), stats: $("view-stats"), squad: $("view-squad") };
+const views = { game: $("view-game"), trip: $("view-trip"), stats: $("view-stats"), squad: $("view-squad") };
+// Zugfahrt (seit 1.14.0): eigener Reiter, Oberfläche in js/zug.js
+const zug = createZug({
+  getState: () => state, persist, toast, group: GROUP, syncBackdrop,
+  isTab: () => ui.tab === "trip",
+  onMe: () => { if (ui.tab === "squad") renderSquad(); }
+});
 function switchTab(tab) {
   ui.tab = tab;
+  document.body.dataset.tab = tab;
   for (const k in views) views[k].hidden = k !== tab;
   document.querySelectorAll(".tab").forEach((b) => {
     if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
@@ -3722,6 +3737,7 @@ function switchTab(tab) {
   disarm();
   if (tab === "stats") { renderStats(); views.stats.scrollTop = 0; }
   if (tab === "squad") { renderSquad(); views.squad.scrollTop = 0; }
+  if (tab === "trip") zug.onTab();
   if (tab === "game") renderGame(false);
 }
 function renderAll(animate) {
@@ -3729,6 +3745,7 @@ function renderAll(animate) {
   if (!els.tippSheet.hidden) renderTipp();
   if (ui.tab === "stats") renderStats();
   if (ui.tab === "squad") renderSquad();
+  zug.render();
 }
 
 /* ---------- Ereignisse ---------- */
@@ -3758,6 +3775,7 @@ els.updateBtn.addEventListener("click", reloadApp);
 els.sheetUndo.addEventListener("click", () => requireAdmin("Rückgängig", undoLast));
 function closeTopSheet() {
   if (!els.pinSheet.hidden) closePin();
+  else if (zug.closeTop()) { /* Zug-Fenster geschlossen */ }
   else if (!els.groupSheet.hidden) closeGroupSheet();
   else if (!els.revealSheet.hidden) closeReveal();
   else if (!els.tippSheet.hidden) {
@@ -3793,6 +3811,7 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
 }));
 els.champPill.addEventListener("click", () => { if (!ui.spinning && !ui.shooting) switchTab("stats"); });
 els.tippBar.addEventListener("click", openTipp);
+els.meBtn.addEventListener("click", () => zug.openWho());
 els.joinForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const c = SYNC.codeFromText(els.joinInput.value);
@@ -3911,7 +3930,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadSw || reloading) return;
     const go = () => {
-      const busy = busyNow() || ui.remoteBusy || ui.remoteQ.length || ui.tipFor || ui.creating
+      const busy = busyNow() || ui.remoteBusy || ui.remoteQ.length || ui.tipFor || ui.creating || zug.busy()
         || [els.pinSheet, els.groupSheet, els.presenceSheet, els.compSheet, els.revealSheet, els.tippSheet].some((x) => !x.hidden)
         || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName));
       if (busy) { setTimeout(go, 3000); return; }

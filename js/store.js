@@ -3,6 +3,7 @@
 // { version: 2, activeId, competitions: [Meisterschaft, ...], settings, admin }
 // Jede Meisterschaft hat ihren eigenen Kader, ihre Runden, Statistik und Bierschulden.
 import { normGame } from "./tipp.js";
+import { normTrip } from "./trip.js";
 
 const KEY = "fca-bier-roulette:v1";
 
@@ -66,6 +67,7 @@ export function newCompetition(name, fca, players) {
     jokers: [],           // Joker für den Tippkönig je 5 Spiele (siehe js/tipp.js, jokerAwards)
     evening: null,        // {day, mode: spin|tipp}: heute saufen oder nur tippen (von Hand gesetzt)
     tippArchive: [],      // frühere Tippspiele mit Tipps (für eine spätere Statistik)
+    trip: null,           // Zugfahrt (siehe js/trip.js, seit 1.14.0)
     lastDone: null        // zuletzt entschiedenes Finale (damit andere Handys es live mitsehen)
   };
 }
@@ -179,6 +181,7 @@ export function normComp(raw, fallbackName, fallbackFca) {
   const jseen = new Set();
   c.jokers = (Array.isArray(raw.jokers) ? raw.jokers : []).map(normJoker).filter((j) => j && !jseen.has(j.id) && jseen.add(j.id)).slice(-100);
   c.tippArchive = (Array.isArray(raw.tippArchive) ? raw.tippArchive : []).map(normGame).filter(Boolean).slice(-60);
+  c.trip = normTrip(raw.trip);
   const done = normRound(raw.lastDone);
   c.lastDone = done && done.final && done.final.winner ? done : null;
   return c;

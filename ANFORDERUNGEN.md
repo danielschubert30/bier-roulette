@@ -1,6 +1,6 @@
 # Anforderungen – FCA Bier-Roulette
 
-Stand: 24.11.2026 · Auftraggeber: Daniel · Einsatz: im Stadion während FCA-Spielen, am Handy
+Stand: 07.12.2026 · Auftraggeber: Daniel · Einsatz: im Stadion während FCA-Spielen, am Handy
 
 Legende: `[x]` umgesetzt · `[ ]` offen
 
@@ -101,6 +101,19 @@ Legende: `[x]` umgesetzt · `[ ]` offen
 - [x] **F15 Von Hand nur ohne Live-Daten** (Wunsch 02.12.2026, ein Ergebnis wurde aus Versehen von Hand eingetragen, obwohl der Live-Ticker lief): Solange der Live-Ticker liefert, gibt es keine Knöpfe zum Eintragen, nur den Hinweis „Kommt automatisch vom Live-Ticker“. Knöpfe erscheinen nur, wenn das Spiel nicht in den Live-Daten ist, der Ticker seit 5 Minuten nicht erreichbar ist und auch kein anderes Handy Live-Daten hat, oder wenn die Abfragezeit (150 Minuten ab Anpfiff) vorbei ist. „Ändern“ mit Admin-PIN bleibt; danach füllt der Ticker die Frage neu. Seit 1.12.0 zählen die 5 Minuten ab dem ersten Fehlversuch (vorher reichte ein Fehlversuch, wenn das Handy noch nie Live-Daten hatte, im Stadion mit schlechtem Netz also fast sofort).
 - [x] **F16 Nur tippen ohne großen Knopf** (Wunsch 02.12.2026): Auf der Karte stehen vor dem Anpfiff alle Namen mit „Tippen“ bzw. „getippt“ (Name antippen öffnet gleich das Formular), danach die Tipp-Tabelle mit „Richtig“ und darunter „Tippstand öffnen“. Der Schalter heißt jetzt „Mit Saufen / Nur tippen“, oben bei Nur tippen „Mit Saufen“. Seit 1.12.0 schaltet „Mit Saufen“ erst beim zweiten Tippen um („Wirklich?“), weil es für alle Handys gilt.
 - [x] **F13 Rückgängig:** Der runde Pfeil oben nimmt die letzte Ziehung zurück, auch nach „Weiter“, mehrmals hintereinander möglich (mit Admin-PIN eine Minute frei). Nur in der laufenden Runde und bis zum ersten Elfmeter. (Bestätigt 24.11.2026, war schon so.)
+
+## G – Zugfahrt (beauftragt 07.12.2026, seit 1.14.0)
+
+Für die Bahnfahrt zum Auswärtsspiel. Eigener Reiter „Zug“, unabhängig vom Rad. Die Trinkregeln unten sind Vorschläge und noch mit Daniel abzustimmen.
+
+- [x] **G1 Zugfahrt starten und beenden:** Ziel, mitgebrachtes Bier und Mitfahrer eintragen, gilt für alle Handys der Runde. „Fahrt beenden“ mit Rückfrage; die Bilanz bleibt bis zur nächsten Fahrt stehen.
+- [x] **G2 Jeder hat seine eigene Ansicht, ohne Konto:** Jedes Handy fragt einmal „Wer bist du?“ und merkt sich den Namen (nur auf dem Gerät, je Runde). Ändern im Reiter oder unter Kader → Einstellungen → „Das bin ich“. „Niemand“ für ein Handy, das herumgereicht wird. Wer kein Handy dabei hat, wird auf einem anderen über seinen Namen mitgezählt („Für andere“). Ein Punkt am Reiter zeigt, wenn bei mir noch etwas offen ist (Quiz, Abstimmung, Tipp).
+- [x] **G3 Bier-Vorrat:** Großer Knopf „Bier +1“ unten zählt das eigene Bier, dazu „Für andere zählen“, „Mein letztes zurück“ und „Nachschub“. Anzeige: wie viele übrig, Tempo pro Stunde (ab 15 Minuten Fahrt), bis wann es etwa reicht und ob es bis zur Ankunft an der letzten eingetragenen Station reicht. Gleichzeitig auf mehreren Handys gezählte Biere gehen nicht verloren.
+- [x] **G4 Verspätungs-Tipp über mehrere Stationen:** Stationen von Hand eintragen (Bahnhof, Ankunft laut Fahrplan). Jeder tippt die Verspätung in Minuten, verdeckt bis 10 Minuten vor der geplanten Ankunft. Aufgelöst wird von Hand: „Angekommen“ (die App rechnet die Verspätung aus der Uhrzeit), „Von Hand“ eintragen oder früher „Jetzt auflösen“. Vorschlag: Wer am nächsten dran ist, verteilt 2 Schlucke (Volltreffer 4), wer am weitesten weg liegt, trinkt 2.
+- [x] **G5 FCA-Quiz:** 100 Fragen mit je 4 Antworten: 49 aus den FCA-Fakten, 51 am 07.12.2026 neu recherchiert (Trainer, Spieler und Momente seit 2011, Saisons, Fans, Augsburg), jede mit Quelle im Code. Jeder antwortet auf seinem Handy, die Antworten stehen überall in derselben Reihenfolge. Aufgelöst wird, sobald alle Mitfahrer geantwortet haben (oder über „Auflösen“). Keine Frage zweimal pro Fahrt. Vorschlag: Falsch trinkt 1 Schluck; ist nur einer richtig, verteilt er 3.
+- [x] **G6 Wer würde eher …?** 60 Fragen. Jeder stimmt auf seinem Handy für einen Mitfahrer, die Stimmen sind erst nach der Auflösung zu sehen. Vorschlag: Wer die meisten Stimmen hat, trinkt so viele Schlucke, wie er Stimmen hat.
+- [x] **G7 Mäxchen digital:** Läuft auf einem Handy, das reihum geht (klappt auch ohne Netz). Würfel als Bild, wählbar sind nur höhere Ansagen, beim Weitergeben sind die Würfel verdeckt. Glauben und würfeln oder aufdecken; ein echtes Mäxchen zählt doppelt. Verlorene Runden kommen in die gemeinsame Bilanz.
+- [x] **G8 Bilanz der Fahrt:** Tabelle auf allen Handys gleich: Biere, richtige Quiz-Antworten, Verspätungs-Treffer (am nächsten dran), verlorene Mäxchen-Runden.
 
 ## Ideen-Speicher (noch nicht beauftragt)
 
