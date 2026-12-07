@@ -97,13 +97,14 @@ with sync_playwright() as p:
         r = server_state(code)["round"]
         return [x["id"] for x in r["picks"]] if r else []
     def settle(pg):
-        # offene Ergebnisse schließen; nach einem Fehlenden dreht die App von selbst nach
-        for _ in range(6):
+        # offene Ergebnisse schließen; nach einem Fehlenden dreht die App von selbst nach.
+        # Läuft das Nachdrehen noch (Abbrechen-Knopf sichtbar oder „Saufen?“ gesperrt), weiter warten.
+        for _ in range(8):
             pg.wait_for_timeout(1800)
             if vis(pg, "#sheet"): pg.click("#sheetNext"); continue
-            if (pg.locator("#cta:not([disabled])").count() or not vis(pg, "#cta")) and not vis(pg, "#sheet"):
+            if not vis(pg, "#cancelSpin") and (pg.locator("#cta:not([disabled])").count() or not vis(pg, "#cta")) and not vis(pg, "#sheet"):
                 pg.wait_for_timeout(1500)
-                if not vis(pg, "#sheet"): return
+                if not vis(pg, "#sheet") and not vis(pg, "#cancelSpin"): return
     def spin(pg):
         settle(pg)
         if vis(pg, "#sheet"): close_sheet(pg); settle(pg)
@@ -177,3 +178,4 @@ with sync_playwright() as p:
     print("Seitenfehler:", [e for e in errors if "Service Worker" not in e][:10])
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
+sys.exit(0 if results and all(results) else 1)

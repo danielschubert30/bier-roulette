@@ -14,9 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bier-Roulette">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=Big+Shoulders+Display:wght@800;900&display=swap">
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -193,7 +191,7 @@
       <ul class="roster" id="roster"></ul>
 
       <h2 class="section-title">Gäste</h2>
-      <p class="caption">Gäste kommen nur an Abenden aufs Rad, an denen sie da sind, und stehen in der Statistik. Ein Finale spielen nur Stammspieler.</p>
+      <p class="caption">Gäste kommen nur an Abenden aufs Rad, an denen sie da sind, und stehen in der Statistik. Ein Finale spielen nur Stammspieler. Wer eine Saison lang nicht da war, verschwindet von selbst aus der Liste; die Statistik bleibt, und neu eingetragen geht es mit der alten Statistik weiter.</p>
       <ul class="roster" id="guestRoster"></ul>
 
       <div class="round-tools" id="roundTools" hidden>
@@ -231,6 +229,15 @@
           <button type="button" class="btn ghost" id="adminSet">Festlegen</button>
           <button type="button" class="btn ghost" id="adminRemove" hidden>Entfernen</button>
         </div>
+      </div>
+      <div class="setting setting-wrap">
+        <p>Datensicherung<small id="backupInfo"></small></p>
+        <div class="setting-actions">
+          <button type="button" class="btn ghost" id="backupBtn">Herunterladen</button>
+          <button type="button" class="btn ghost" id="restoreBtn">Einspielen</button>
+          <button type="button" class="btn ghost" id="snapshotBtn" hidden>Zurückholen</button>
+        </div>
+        <input type="file" id="restoreInput" accept=".json,application/json" hidden>
       </div>
       <div class="setting">
         <p>Statistik zurücksetzen<small>Löscht alle Runden dieser Meisterschaft. Der Kader bleibt.</small></p>

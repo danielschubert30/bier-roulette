@@ -32,3 +32,8 @@ ws.forEach((w, i) => console.log(`  ${w.toFixed(2)} -> ${(100 * w / sum).toFixed
 // 4) Feldwinkel = Anteil
 const b = segBounds(ws.length, ws);
 console.log("Feldwinkel:", ws.map((w, i) => (b[i + 1] - b[i]).toFixed(1) + "°").join(" "), "| Summe", b[ws.length]);
+// Ergebnis für die automatischen Tests: keine Zeiger-Fehler, Häufigkeit höchstens 0,5 Prozentpunkte daneben, Feldwinkel zusammen 360°
+const dev = Math.max(...ws.map((w, i) => Math.abs((100 * w) / sum - (100 * cnt[i]) / N)));
+const good = bad === 0 && dev < 0.5 && Math.abs(b[ws.length] - 360) < 1e-9;
+console.log(good ? "Alle Prüfungen bestanden" : `FEHLER: Zeiger ${bad}, Abweichung ${dev.toFixed(2)} Prozentpunkte`);
+process.exitCode = good ? 0 : 1;

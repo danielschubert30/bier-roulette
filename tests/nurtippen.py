@@ -172,3 +172,4 @@ with sync_playwright() as p:
     print("Seitenfehler:", [e for e in errors if "Service Worker" not in e][:10])
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
+sys.exit(0 if results and all(results) else 1)

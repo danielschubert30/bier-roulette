@@ -12,6 +12,11 @@ class L(list):
     def append(self, x):
         print(x, flush=True); super().append(x)
 log, errors = L(), []
+results = []
+def ok(name, cond):
+    # Echte Prüfung (seit 07.12.2026), damit die automatischen Tests vor dem Livegang ein klares Ja oder Nein bekommen
+    results.append(bool(cond))
+    if not cond: print("FEHLER " + name, flush=True)
 now = int(time.time() * 1000)
 
 def route_fake(route):
@@ -93,6 +98,7 @@ with sync_playwright() as p:
     B.wait_for_selector("#loading", state="hidden", timeout=10000); B.wait_for_timeout(600)
     log.append(f"B beigetreten: Meisterschaft '{txt(B, '#compName')}', Champion '{txt(B, '#champPillName')}', Punkt-Klasse '{B.get_attribute('#syncDot', 'class')}'")
     log.append(f"Gleicher Stand A/B: {txt(A, '#roundNo') == txt(B, '#roundNo')} ('{txt(A, '#roundNo')}'), Namen gleich: {A.locator('#pot').inner_text() == B.locator('#pot').inner_text()}")
+    ok("B sieht denselben Stand", txt(A, '#roundNo') == txt(B, '#roundNo') and A.locator('#pot').inner_text() == B.locator('#pot').inner_text())
 
     # 3) A dreht, B dreht mit
     A.click("#cta"); wait_sheet(A)
@@ -100,12 +106,14 @@ with sync_playwright() as p:
     a_name, b_name = txt(A, "#sheetName"), txt(B, "#sheetName")
     b_ptr = under_pointer(B); pmap = {x["id"]: x["name"] for x in P}
     log.append(f"A dreht: A zeigt '{a_name}', B zeigt '{b_name}', B-Zeiger auf '{pmap.get(b_ptr)}' · Server-Ziehungen {len(server_round(code)[0]['picks'])}")
+    ok("A dreht, B zeigt denselben Namen unter dem Zeiger", a_name and a_name == b_name == pmap.get(b_ptr))
     B.screenshot(path=f"{OUT}/g-3-b-sieht-mit.png")
     close_sheet(A); close_sheet(B)
 
     # 4) B dreht, A sieht mit
     B.click("#cta"); wait_sheet(B); wait_sheet(A)
     log.append(f"B dreht: B '{txt(B, '#sheetName')}', A '{txt(A, '#sheetName')}', A-Zeiger auf '{pmap.get(under_pointer(A))}'")
+    ok("B dreht, A zeigt denselben Namen unter dem Zeiger", txt(B, '#sheetName') == txt(A, '#sheetName') == pmap.get(under_pointer(A)))
     close_sheet(A); close_sheet(B)
 
     # 5) Beide drehen gleichzeitig
@@ -116,6 +124,7 @@ with sync_playwright() as p:
     A.wait_for_timeout(2300)
     after = len(server_round(code)[0]["picks"])
     log.append(f"Gleichzeitig: Ziehungen {before} -> {after} · Meldungen A='{toasts[0]}' B='{toasts[1]}' · beide zeigen '{txt(A, '#sheetName') if vis(A, '#sheet') else '-'}' / '{txt(B, '#sheetName') if vis(B, '#sheet') else '-'}'")
+    ok("Gleichzeitig: genau ein Dreh zählt", after == before + 1 and (not (vis(A, '#sheet') and vis(B, '#sheet')) or txt(A, '#sheetName') == txt(B, '#sheetName')))
     close_sheet(A); close_sheet(B); A.wait_for_timeout(400)
 
     # 6) Funkloch: A dreht offline, B sieht es nach dem Wiederverbinden
@@ -129,6 +138,7 @@ with sync_playwright() as p:
     srv.offline.discard(ctxA); ctxA.set_offline(False)
     wait_sheet(B, 10000)
     log.append(f"A wieder online: B zeigt '{txt(B, '#sheetName')}' · Server-Ziehungen {len(server_round(code)[0]['picks'])}")
+    ok("Offline gedreht: B sieht es nach dem Wiederverbinden", txt(B, '#sheetName') == off_name)
     close_sheet(B)
 
     # 7) Funkloch mit Zusammenstoß: A dreht offline, B dreht online -> A übernimmt B
@@ -146,9 +156,11 @@ with sync_playwright() as p:
         A.wait_for_timeout(1500)
         last = server_round(code)[0]["picks"][-1]["id"]
         log.append(f"Zusammenstoß: A offline '{a_off}', B online '{b_on}' -> Server letzter '{pmap[last]}' · A-Meldung '{msg}' · A zeigt '{txt(A, '#sheetName') if vis(A, '#sheet') else '-'}'")
+        ok("Zusammenstoß: B gilt, A bekommt eine Meldung", pmap[last] == b_on and msg != "")
         close_sheet(A)
     A.wait_for_timeout(500)
     log.append(f"Stand gleich: A '{txt(A, '#roundNo')} {txt(A, '#roundState')}' / B '{txt(B, '#roundNo')} {txt(B, '#roundState')}' · Namen gleich: {A.locator('#pot').inner_text() == B.locator('#pot').inner_text()}")
+    ok("Danach überall derselbe Stand", txt(A, '#roundNo') == txt(B, '#roundNo') and txt(A, '#roundState') == txt(B, '#roundState') and A.locator('#pot').inner_text() == B.locator('#pot').inner_text())
 
     # 8) Admin-PIN gilt für alle
     A.click('.tab[data-tab="squad"]'); A.wait_for_timeout(200)
@@ -158,6 +170,7 @@ with sync_playwright() as p:
     if vis(B, "#undoBtn"):
         B.click("#undoBtn"); B.wait_for_timeout(300)
         log.append(f"PIN auf A festgelegt -> B fragt bei Rückgängig nach PIN: {vis(B, '#pinSheet')}")
+        ok("PIN von A gilt auf B", vis(B, '#pinSheet'))
         B.click("#pinCancel"); B.wait_for_timeout(200)
     else:
         log.append("Rückgängig-Knopf auf B nicht sichtbar (Runde im Finale?)")
@@ -169,8 +182,9 @@ with sync_playwright() as p:
         close_sheet(B)
     A.wait_for_timeout(800); close_sheet(B); B.wait_for_timeout(600)
     log.append(f"Finale: A {vis(A, '#stageFinal')}, B {vis(B, '#stageFinal')}")
+    ok("Finale auf beiden Handys", vis(A, '#stageFinal') and vis(B, '#stageFinal'))
     shots = 0
-    while vis(A, "#stageFinal") and shots < 14:
+    while vis(A, "#stageFinal") and shots < 40:   # Sudden Death kann lange dauern (bis 07.12.2026 bei 14 abgebrochen)
         if not A.locator("#goal.is-ready").count(): A.wait_for_timeout(300); continue
         A.locator('.goal-zone[data-aim="L"]').click(force=True); shots += 1
         A.wait_for_timeout(2400)
@@ -178,8 +192,10 @@ with sync_playwright() as p:
         sb = B.locator("#score").inner_text() if vis(B, "#stageFinal") else "fertig"
         if shots == 2: B.screenshot(path=f"{OUT}/g-4-b-elfmeter.png")
         if sa != sb: log.append(f"  Schuss {shots}: Spielstand A/B weicht ab: {sa!r} / {sb!r}")
+        ok(f"Schuss {shots}: gleicher Spielstand", sa == sb)
     B.wait_for_timeout(2500)
     log.append(f"Nach {shots} Schüssen: A Champion '{txt(A, '#champName')}' sichtbar={vis(A, '#stageChamp')} · B Champion '{txt(B, '#champName')}' sichtbar={vis(B, '#stageChamp')} · B Kopfzeile '{txt(B, '#champPillName')}'")
+    ok("Champion auf beiden Handys gleich", vis(A, '#stageChamp') and vis(B, '#stageChamp') and txt(A, '#champName') == txt(B, '#champName') != "")
     B.screenshot(path=f"{OUT}/g-5-b-champion.png")
     for nm, pg in (("A", A), ("B", B)):
         cache = json.loads(pg.evaluate(f"localStorage.getItem('fca-bier-roulette:g:{code}')") or "null")
@@ -187,6 +203,7 @@ with sync_playwright() as p:
         log.append(f"  {nm}: Kopfzeile '{txt(pg, '#champPillName')}', Runden im Speicher: {[(r['id'][:6], r['final']['winner']) for r in rs]}")
     rounds = [k for k in srv.docs if f"groups/{code}/comps/c1/rounds/" in k]
     log.append(f"Fertige Runden auf dem Server: {len(rounds)}")
+    ok("Fertige Runde auf dem Server", len(rounds) >= 1)
 
     # 10) B verlässt die Gruppe: eigener (leerer) Stand ist zurück
     B.click('.tab[data-tab="squad"]'); B.wait_for_timeout(200)
@@ -194,5 +211,10 @@ with sync_playwright() as p:
     B.locator("#groupActions .btn", has_text="Wirklich verlassen?").click()
     B.wait_for_timeout(1200)
     log.append(f"B verlassen: URL '{B.url}', Punkt sichtbar={vis(B, '#syncDot')}, Champion-Anzeige={vis(B, '#champPill')}")
-    print("Fehler:", errors[:12]); print("Serveraufrufe:", srv.calls)
+    ok("Nach dem Verlassen: kein gemeinsamer Stand mehr", not vis(B, '#syncDot'))
+    page_errors = [e for e in errors if "Service Worker registration blocked" not in e]
+    print("Fehler:", page_errors[:12]); print("Serveraufrufe:", srv.calls)
+    ok("Keine Seitenfehler", not page_errors)
     b.close()
+print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
+sys.exit(0 if results and all(results) else 1)

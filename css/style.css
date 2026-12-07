@@ -14,8 +14,9 @@
   --surface-3: #15301f;
   --line: rgba(226, 240, 230, 0.12);
   --chalk: #eef4ef;
-  --chalk-2: rgba(238, 244, 239, 0.7);
-  --chalk-3: rgba(238, 244, 239, 0.42);
+  /* Hell genug für Sonne im Stadion (Durchsicht 07.12.2026): chalk-3 auf dem dunklen Grund etwa 6,5:1, vorher 3,7:1 */
+  --chalk-2: rgba(238, 244, 239, 0.8);
+  --chalk-3: rgba(238, 244, 239, 0.6);
   --chalk-4: rgba(238, 244, 239, 0.16);
 
   --fca-red: #d4122f;
@@ -111,7 +112,7 @@ button { touch-action: manipulation; }
 .round-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .round-title { margin: 0; display: flex; align-items: baseline; gap: 10px; font-family: var(--font-display); font-weight: 900; font-size: 26px; line-height: 1; text-transform: uppercase; letter-spacing: 0.01em; }
 .round-state { font-family: var(--font-label); font-weight: 600; font-size: 15px; letter-spacing: 0.04em; color: var(--chalk-2); text-transform: none; }
-.link-btn { border: 0; background: none; color: var(--gold); font-family: var(--font-label); font-weight: 600; font-size: 15px; padding: 6px 2px; cursor: pointer; }
+.link-btn { border: 0; background: none; color: var(--gold); font-family: var(--font-label); font-weight: 600; font-size: 15px; padding: 6px 2px; min-height: 44px; cursor: pointer; }
 .pot { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 999px;
@@ -364,7 +365,7 @@ button { touch-action: manipulation; }
 .champ-card.is-empty svg { color: var(--chalk-3); }
 
 .seg { display: inline-flex; align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
-.seg button { border: 0; background: none; color: var(--chalk-2); font-family: var(--font-label); font-weight: 700; font-size: 15px; letter-spacing: 0.04em; height: 34px; padding: 0 18px; border-radius: 999px; cursor: pointer; }
+.seg button { border: 0; background: none; color: var(--chalk-2); font-family: var(--font-label); font-weight: 700; font-size: 15px; letter-spacing: 0.04em; height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--chalk); color: var(--night); }
 .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -477,7 +478,7 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .notice-text small { display: block; font-size: 12px; color: var(--chalk-3); }
 .notice-actions { display: flex; gap: 6px; }
 .mini-btn {
-  height: 36px; padding: 0 12px; border-radius: 10px; border: 0; cursor: pointer; white-space: nowrap;
+  height: 44px; padding: 0 12px; border-radius: 10px; border: 0; cursor: pointer; white-space: nowrap;
   background: var(--chalk); color: var(--night); font-weight: 700; font-size: 14px;
 }
 .mini-btn.ghost { background: transparent; color: var(--chalk); border: 1.5px solid var(--chalk-4); }
@@ -506,7 +507,7 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .section-meta { font-family: var(--font-label); font-weight: 600; font-size: 14px; letter-spacing: 0.04em; color: var(--chalk-3); white-space: nowrap; }
-.seg-sm button { height: 30px; padding: 0 14px; font-size: 14px; }
+.seg-sm button { height: 44px; padding: 0 14px; font-size: 14px; }
 .seg-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seg-scroll::-webkit-scrollbar { display: none; }
 .seg-scroll button { flex: none; }
@@ -570,7 +571,7 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .comp-actions { display: flex; align-items: center; gap: 4px; }
 .comp-rename { grid-column: 1 / -1; display: flex; gap: 6px; padding: 6px; min-width: 0; }
 .comp-rename input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 16px; }
-.comp-rename .mini-btn { height: 42px; }
+.comp-rename .mini-btn { height: 44px; }
 .comp-new { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .comp-new .add input, .comp-new .btn { height: 46px; }
 .sheet-actions-single { grid-template-columns: 1fr; }
@@ -661,7 +662,7 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .tres-v.is-open { font-family: var(--font-label); font-weight: 600; font-size: 14px; letter-spacing: 0.06em; color: var(--chalk-3); text-transform: none; }
 .tres-v.is-void { color: var(--chalk-3); }
 .tres-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--chalk-3); }
-.tres-meta .link-btn { font-size: 14px; padding: 0 2px; min-height: 32px; }
+.tres-meta .link-btn { font-size: 14px; padding: 0 2px; min-height: 44px; }
 .tres-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 10px; border: 1px dashed var(--gold); font-size: 13px; }
 .tres-opts { display: flex; gap: 6px; flex-wrap: wrap; }
 .tres-opts .mini-btn { flex: 1 1 0; min-width: 0; height: 44px; overflow: hidden; text-overflow: ellipsis; }
@@ -883,3 +884,8 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .z-ann-btn.is-true { border-color: var(--gold); box-shadow: inset 0 0 0 1.5px var(--gold); }
 .link-btn.is-armed { color: var(--bad); }
 .z-del { color: var(--chalk-3); }
+/* ---------- Tippfläche mindestens 44 px (Durchsicht 07.12.2026) ----------
+   Die kleinen Knöpfe oben (Champion, Rückgängig, Anwesenheit, Mit Saufen) behalten ihre Größe, damit das Rad groß bleibt.
+   Ein unsichtbarer Rand macht die Fläche, die auf Tippen reagiert, mindestens 44 px hoch und breit. */
+.champ-pill, .pill-btn, .round-icon { position: relative; }
+.champ-pill::after, .pill-btn::after, .round-icon::after { content: ""; position: absolute; inset: -6px -4px; }

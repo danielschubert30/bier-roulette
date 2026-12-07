@@ -8,7 +8,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 
 1. Den Link der App im Browser öffnen (iPhone: Safari, Android: Chrome).
 2. iPhone: Teilen-Symbol, dann „Zum Home-Bildschirm“. Android: Menü, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.
-3. Ab jetzt startet die App wie jede andere, auch bei schlechtem Netz im Stadion.
+3. Ab jetzt startet die App wie jede andere, auch bei schlechtem Netz im Stadion: Kommt nichts durch, startet sie nach spätestens 3 Sekunden mit der gespeicherten Fassung.
 
 ## Wenn jemand fehlt
 
@@ -38,7 +38,7 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Unter Statistik steht der Tippkönig: richtige Antworten und Trefferquote für heute, die Saison oder insgesamt.
 - Joker: Nach je 5 Tippspielen bekommt der Beste einen Joker (Kartensymbol am Namen). Bei Gleichstand entscheidet die Trefferquote, ist auch die gleich, bekommen beide einen. Wird er gezogen, kann er ihn im Ergebnisfenster einsetzen: Das Rad dreht neu, er bleibt drin. Gilt bis Saisonende.
 - Klappt bei Heim- und Auswärtsspielen. Pokalspiele löst die App selbst auf, wenn der Live-Ticker sie führt, sonst per Knopf.
-- Die App holt die Ergebnisse selbst aus dem Live-Ticker, mit ein paar Minuten Verzögerung (die Halbzeit-Frage erst eine Stunde nach Anpfiff, wegen Nachspielzeit). Schneller geht es, wenn einer im Stadion das Ergebnis im Tippspiel antippt.
+- Die App holt die Ergebnisse selbst aus dem Live-Ticker, mit ein paar Minuten Verzögerung (die Halbzeit-Frage erst in der Halbzeitpause, etwa 55 Minuten nach Anpfiff, wegen Nachspielzeit). Schneller geht es, wenn einer im Stadion das Ergebnis im Tippspiel antippt.
 - Bei jeder Auflösung zeigt die App, wer richtig lag. An den Namen stehen drei Punkte: grün richtig, rot daneben, leer noch offen.
 
 ## Gäste und Kader
@@ -46,6 +46,13 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Bis zu 10 Stammspieler, dazu Gäste: Das Rad hat höchstens 12 Felder.
 - Gäste trägst du unter „Anwesenheit“ ein. Sie drehen nur an diesem Abend mit, stehen aber in der Statistik. Ein Finale spielen nur Stammspieler.
 - Stammspieler lassen sich jederzeit hinzufügen oder entfernen, auch mitten in einer Runde.
+- Gäste, die eine Saison lang nicht da waren, verschwinden von selbst aus der Liste. Die Statistik bleibt, und trägst du den Gast wieder ein, geht seine alte Statistik weiter. Löschen von Hand geht jederzeit.
+
+## Datensicherung
+
+- Kader → Einstellungen → Datensicherung → „Herunterladen“: Alles (Meisterschaften, Runden, Statistik, Tipps) als Datei. Am Handy öffnet sich das Teilen-Menü: in Dateien sichern oder per WhatsApp an dich selbst schicken. Ab und zu machen, z. B. nach jedem Spieltag.
+- „Einspielen“: Eine solche Datei zurückholen. Die App fragt vorher nach (mit Datum und Inhalt) und braucht die Admin-PIN, falls eine festgelegt ist. In der gemeinsamen Runde gilt das für alle Handys.
+- Aus Versehen zurückgesetzt oder gelöscht? Jedes Handy macht vorher automatisch eine Kopie, auch wenn ein anderes Handy gelöscht hat. Dann steht dort „Zurückholen“.
 
 ## Gemeinsam spielen
 
@@ -67,5 +74,6 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 
 - Anforderungen und Ideen: [ANFORDERUNGEN.md](ANFORDERUNGEN.md)
 - Technische Übergabe: [CLAUDE.md](CLAUDE.md)
+- Tests: `python3 tests/alle.py` (Beschreibung in [tests/README.md](tests/README.md)). Auf GitHub laufen sie bei jedem Hochladen automatisch; auf `main` geht die App erst nach grünen Tests online (sobald unter Settings → Pages die Quelle „GitHub Actions“ eingestellt ist).
 
 Private Fan-Spielerei, keine offizielle App des FC Augsburg.

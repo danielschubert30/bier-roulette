@@ -64,6 +64,12 @@ def do_tip(pg, name, answers=("FCA", "Ja", "Nein")):
     pg.click("#tippActions .sheet-next"); pg.wait_for_timeout(300)
 def close_tipp(pg):
     if vis(pg, "#tippSheet"): pg.click("#tippActions .sheet-next"); pg.wait_for_timeout(250)
+def settle(pg):
+    # Wurde ein Fehlender gezogen (Flo), dreht die App von selbst nach: auch dieses Ergebnis abwarten und schließen
+    for _ in range(12):
+        pg.wait_for_timeout(600)
+        if vis(pg, "#sheet"): pg.click("#sheetNext"); continue
+        if not vis(pg, "#cancelSpin") and not pg.evaluate("document.getElementById('cta').disabled"): return
 
 P = [{"id": f"p{i+1}", "name": n, "color": c, "active": True, "guest": False}
      for i, (n, c) in enumerate(zip(["Betzmeister", "Cousin", "Demharter M.", "Emilio", "Schaufi", "Schubi", "Flo"],
@@ -126,7 +132,7 @@ with sync_playwright() as p:
     wait_sheet(B); b_off = txt(B, "#sheetName"); close_sheet(B)
     A.click("#cta"); A.wait_for_timeout(300)
     if vis(A, "#presenceSheet"): A.click("#presenceOk"); A.wait_for_timeout(300)
-    wait_sheet(A, 15000); a_on = txt(A, "#sheetName"); close_sheet(A)
+    wait_sheet(A, 15000); a_on = txt(A, "#sheetName"); close_sheet(A); settle(A)
     picks_before = len(server_state(code)["round"]["picks"])
     srv.offline.discard(ctxB); ctxB.set_offline(False)
     ok = wait_until(lambda: "p2" in server_tips(code), 10000)
@@ -195,3 +201,4 @@ with sync_playwright() as p:
     print("Bilder:", OUT + "/t-*.png")
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
+sys.exit(0 if results and all(results) else 1)

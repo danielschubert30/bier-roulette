@@ -156,3 +156,4 @@ eq("Sperre: 2 Min nach Anpfiff noch offen, nach 3 zu", [isLocked({ ...newGame("x
 }
 
 console.log(fails ? `\n${fails} FEHLER` : "\nAlle Prüfungen bestanden");
+process.exitCode = fails ? 1 : 0;

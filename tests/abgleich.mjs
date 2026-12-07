@@ -80,3 +80,4 @@ t("Archiv vereint: alle Tipps und Ergebnisse", [Object.keys(u.tips).sort(), Obje
   t("Runde dort schon entschieden, hier noch offen: entschieden gilt", freshen(bd, clone(b9)).round.id, "r2");
 }
 console.log(fails ? `${fails} FEHLER` : "Alle Prüfungen bestanden");
+process.exitCode = fails ? 1 : 0;
