@@ -6,7 +6,7 @@ import os, socket, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = ["pruefung", "tippspiel", "abgleich", "rad", "statistik", "zug"]
-BROWSER = ["zwei_handys", "tipps", "paten", "joker", "veraltet", "nurtippen", "nachtrag", "gastrunde", "saldo", "gaeste", "sicherung", "zug", "neue_fassung"]
+BROWSER = ["zwei_handys", "tipps", "paten", "joker", "veraltet", "nurtippen", "nachtrag", "gastrunde", "saldo", "gaeste", "sicherung", "neue_fassung", "zug"]
 
 def port_open(port):
     with socket.socket() as s:

@@ -749,12 +749,6 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
   .loading-ico, .sync-dot.is-wait { animation: none; }
 }
 
-/* ---------- Tippfläche mindestens 44 px (Durchsicht 07.12.2026) ----------
-   Die kleinen Knöpfe oben (Champion, Rückgängig, Anwesenheit, Mit Saufen) behalten ihre Größe, damit das Rad groß bleibt.
-   Ein unsichtbarer Rand macht die Fläche, die auf Tippen reagiert, mindestens 44 px hoch und breit. */
-.champ-pill, .pill-btn, .round-icon { position: relative; }
-.champ-pill::after, .pill-btn::after, .round-icon::after { content: ""; position: absolute; inset: -6px -4px; }
-
 /* ---------- Zugfahrt (seit 1.14.0, js/zug.js) ---------- */
 .view-trip { padding-bottom: 0; }
 .z-start { margin-top: 6px; }
@@ -890,3 +884,8 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .z-ann-btn.is-true { border-color: var(--gold); box-shadow: inset 0 0 0 1.5px var(--gold); }
 .link-btn.is-armed { color: var(--bad); }
 .z-del { color: var(--chalk-3); }
+/* ---------- Tippfläche mindestens 44 px (Durchsicht 07.12.2026) ----------
+   Die kleinen Knöpfe oben (Champion, Rückgängig, Anwesenheit, Mit Saufen) behalten ihre Größe, damit das Rad groß bleibt.
+   Ein unsichtbarer Rand macht die Fläche, die auf Tippen reagiert, mindestens 44 px hoch und breit. */
+.champ-pill, .pill-btn, .round-icon { position: relative; }
+.champ-pill::after, .pill-btn::after, .round-icon::after { content: ""; position: absolute; inset: -6px -4px; }

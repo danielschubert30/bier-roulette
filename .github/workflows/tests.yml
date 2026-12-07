@@ -55,7 +55,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - name: Wie veröffentlicht GitHub Pages?
         id: art
@@ -80,4 +80,13 @@ jobs:
           path: _site
       - id: deploy
         if: steps.art.outputs.typ == 'workflow'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      # GitHub findet das eben hochgeladene Paket manchmal nicht sofort (07.12.2026: „No artifacts named github-pages“).
+      # Ein Neustart des Laufs hilft dann nicht (zwei Pakete gleichen Namens), deshalb hier nach einer Pause ein zweiter Versuch.
+      - name: Kurz warten vor dem zweiten Versuch
+        if: steps.art.outputs.typ == 'workflow' && steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.art.outputs.typ == 'workflow' && steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4

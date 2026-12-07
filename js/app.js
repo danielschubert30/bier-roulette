@@ -55,8 +55,8 @@ const els = {
   joinForm: $("joinForm"), joinInput: $("joinInput"), connectForm: $("connectForm"), connectInput: $("connectInput"),
   groupSheet: $("groupSheet"), groupTitle: $("groupTitle"), groupText: $("groupText"), groupLink: $("groupLink"),
   groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn"),
-  backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput"),
-  zugSheet: $("zugSheet"), meInfo: $("meInfo"), meBtn: $("meBtn")
+  zugSheet: $("zugSheet"), meInfo: $("meInfo"), meBtn: $("meBtn"),
+  backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput")
 };
 
 // Gemeinsame Runde? (Einladungslink mit ?g=… oder früher beigetreten). Sonst wie bisher nur auf diesem Handy.
