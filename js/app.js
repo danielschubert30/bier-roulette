@@ -4,9 +4,13 @@ import * as SYNC from "./sync.js";
 import { createWheel, weightedIndex } from "./wheel.js";
 import * as TP from "./tipp.js";
 import * as SO from "./shootout.js";
+import * as BK from "./backup.js";
+import * as ST from "./stats.js";
+import { setupSound, unlockAudio, tick, sting, whistle, kickSound, cheer, groan, champFanfare, buzz } from "./sound.js";
+import { pick, wait, shuffle, hash, clone, pctF, nf1, beerWord, dayStart, todayKey, fmtDay, seasonStartOf, seasonEndOf, seasonLabel, dayKeyOf, dayTs, cap, fmtTime, fmtDur, shortDur } from "./util.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.13.2";
+const APP_VERSION = "1.14.0";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -49,7 +53,8 @@ const els = {
   syncDot: $("syncDot"), storeNote: $("storeNote"), groupInfo: $("groupInfo"), groupActions: $("groupActions"),
   joinForm: $("joinForm"), joinInput: $("joinInput"), connectForm: $("connectForm"), connectInput: $("connectInput"),
   groupSheet: $("groupSheet"), groupTitle: $("groupTitle"), groupText: $("groupText"), groupLink: $("groupLink"),
-  groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn")
+  groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn"),
+  backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput")
 };
 
 // Gemeinsame Runde? (Einladungslink mit ?g=… oder früher beigetreten). Sonst wie bisher nur auf diesem Handy.
@@ -65,6 +70,7 @@ if (URL_CODE && URL_CODE !== GROUP) {
   else joinOffer = URL_CODE;
 }
 const STORE_KEY = GROUP ? SYNC.CACHE_KEY + GROUP : undefined;
+const SNAP_KEY = "fca-bier-roulette:snapshot" + (GROUP ? ":" + GROUP : "");   // automatische Kopie vor dem Löschen (js/backup.js)
 const root = load(STORE_KEY);
 if (GROUP && !hasSaved(STORE_KEY)) {
   // Noch nichts von der Gruppe auf diesem Handy: Platzhalter anzeigen, bis der gemeinsame Stand da ist
@@ -84,6 +90,7 @@ const ui = {
   lastManual: null,               // letzte Auflösung per Knopf (für „Doch nicht“)
   remoteQ: [], remoteBusy: false, // Änderungen anderer Handys, die gerade nachgespielt werden
   guestBusy: false,               // „Weiter zum Finale“ (letzter Gast) wird gerade gesendet: kein zweiter Tipper
+  prunedFor: null,                // Gäste heute schon aufgeräumt (Meisterschaft|Tag)
   hidePick: null,                 // Ziehung, die noch nicht verraten wird (Rad dreht noch)
   roundsDirty: false,             // fertige Runden kamen während einer Animation an
   sheetRemote: false,             // Ergebnis kam von einem anderen Handy
@@ -111,52 +118,7 @@ function btn(cls, text, onClick, disabled) {
   b.addEventListener("click", onClick);
   return b;
 }
-const pick = (list) => list[Math.floor(rand() * list.length)];
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-function hash(s) {
-  let x = 0;
-  for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0;
-  return x;
-}
-const clone = (o) => JSON.parse(JSON.stringify(o));
-const pctF = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const beerWord = (n) => (n === 1 ? "Bier" : "Biere");
 
-// Ein „Abend“ geht bis 6 Uhr früh – wer nach Mitternacht noch dreht, gehört zum selben Abend.
-function dayStart(ts = Date.now()) {
-  const d = new Date(ts);
-  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
-  d.setHours(6, 0, 0, 0);
-  return d.getTime();
-}
-function todayKey() {
-  const d = new Date(dayStart());
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-function fmtDay(ts) {
-  const d = new Date(ts);
-  return d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "") + " " +
-    d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
-}
-// Saison wie in der Bundesliga: 1. Juli bis 30. Juni
-function seasonStartOf(ts = Date.now()) {
-  const d = new Date(ts);
-  return new Date(d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1, 6, 1).getTime();
-}
-const seasonEndOf = (start) => new Date(new Date(start).getFullYear() + 1, 6, 1).getTime();
-function seasonLabel(start) {
-  const y = new Date(start).getFullYear();
-  return `Saison ${y}/${String((y + 1) % 100).padStart(2, "0")}`;
-}
 // Verkleinert eine einzeilige Überschrift, bis sie in ihre Box passt.
 function fitText(el, maxPx, minPx) {
   el.style.fontSize = maxPx + "px";
@@ -209,6 +171,23 @@ const presentCount = () => activePlayers().filter((p) => isPresent(p.id)).length
 const guestSlots = () => Math.max(0, MAX_ON_WHEEL - activePlayers().length);
 
 /* ---------- Runden und Daten ---------- */
+// Auswertungen stehen in js/stats.js; hier jeweils für die aktive Meisterschaft (state)
+const allRoundsAll = () => ST.allRounds(state);
+const infoOf = (id, round) => ST.infoOf(state, id, round);
+const duties = ST.duties;
+const roundAt = (ts) => ST.roundAt(state, ts);
+const fetchRecords = () => ST.fetchRecords(state);
+const champion = () => ST.champion(state);
+const titlesOf = (id) => ST.titlesOf(state, id);
+const streakOf = (id) => ST.streakOf(state, id);
+const computeTable = () => ST.computeTable(state, rangeStart());
+const computeSaldo = (start) => ST.computeSaldo(state, start);
+const tipGames = (c = state) => ST.tipGames(c);
+const computeTippKing = () => ST.computeTippKing(state, ui.range);
+const beerLog = (from) => ST.beerLog(state, from);
+const gapsOf = ST.gapsOf;
+const formerPlayer = (name) => ST.formerPlayer(state, name);
+const guestLastSeen = (id) => ST.guestLastSeen(state, id);
 function remaining(round) {
   const out = new Set(round.picks.filter((k) => k !== ui.hidePick).map((k) => k.id));
   return round.pot.filter((p) => !out.has(p.id));
@@ -318,57 +297,6 @@ function shownRound() {
   if (m === "final") return finalRound();
   return state.round;
 }
-function allRoundsAll() {
-  const map = new Map();
-  for (const r of state.rounds) map.set(r.id, r);
-  for (const r of state.pending) if (!map.has(r.id)) map.set(r.id, r);
-  if (state.round && !map.has(state.round.id)) map.set(state.round.id, state.round);
-  return [...map.values()];
-}
-function infoOf(id, round) {
-  const r = state.players.find((p) => p.id === id);
-  if (r) return r;
-  const sources = [round, state.round, ...state.pending, state.lastDone, ...state.rounds.slice().reverse()].filter(Boolean);
-  for (const src of sources) {
-    const p = src.pot.find((x) => x.id === id);
-    if (p) return p;
-  }
-  const d = state.debts.find((x) => x.playerId === id);
-  if (d) return { id, name: d.name, color: d.color };
-  return { id, name: "?", color: PALETTE[0] };
-}
-// Jedes Mal, wenn jemand dran war (auch als Bierschuld oder verlorenes Finale)
-function duties(rounds) {
-  const ev = [];
-  for (const r of rounds) {
-    for (const k of r.picks) if (!k.free) ev.push({ id: k.id, at: k.at, absent: k.absent });
-    if (r.final && r.final.loser) ev.push({ id: r.final.loser, at: r.final.endedAt || r.startedAt, absent: r.final.forfeit });
-  }
-  return ev;
-}
-// Tatsächlich geholte Biere: Ziehung mit Anwesenheit, verlorenes Finale, eingelöste Bierschuld
-function fetchRecords() {
-  const rec = [];
-  for (const r of allRoundsAll()) {
-    for (const k of r.picks) if (!k.absent && !k.free && k.beers) rec.push({ id: k.id, at: k.at, beers: k.beers, round: r });
-    const f = r.final;
-    if (f && f.loser && !f.forfeit && f.beers) rec.push({ id: f.loser, at: f.endedAt, beers: f.beers, round: r });
-  }
-  for (const d of state.debts) if (d.settledAt && d.beers) rec.push({ id: d.playerId, at: d.settledAt, beers: d.beers, round: roundAt(d.settledAt) });
-  return rec;
-}
-function champion() {
-  const last = state.rounds[state.rounds.length - 1];
-  if (!last) return null;
-  const id = last.final.winner;
-  return { id, info: infoOf(id, last), since: last.final.endedAt || last.startedAt, round: last };
-}
-const titlesOf = (id) => state.rounds.filter((r) => r.final.winner === id).length;
-function streakOf(id) {
-  let n = 0;
-  for (let i = state.rounds.length - 1; i >= 0 && state.rounds[i].final.winner === id; i--) n++;
-  return n;
-}
 const openDebts = () => state.debts.filter((d) => !d.settledAt);
 function newDebt(p, roundId, reason, at) {
   const d = { id: uid("d"), playerId: p.id, at, roundId, reason, name: p.name, color: p.color, settledAt: null, beers: null };
@@ -377,62 +305,7 @@ function newDebt(p, roundId, reason, at) {
 }
 
 /* ---------- Ton, Vibration, Bildschirm ---------- */
-let actx = null;
-function unlockAudio() {
-  if (!root.settings.sound) return;
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === "suspended") actx.resume();
-  } catch (e) { actx = null; }
-}
-const audio = () => (root.settings.sound && actx ? actx : null);
-function tone(freq, start, len, vol, type = "triangle", slideTo) {
-  const a = audio();
-  if (!a) return;
-  const o = a.createOscillator(), g = a.createGain();
-  const t0 = a.currentTime + start;
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t0);
-  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + len);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.006);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
-  o.connect(g).connect(a.destination);
-  o.start(t0);
-  o.stop(t0 + len + 0.03);
-}
-function noise(start, len, vol, freq) {
-  const a = audio();
-  if (!a) return;
-  const buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const src = a.createBufferSource();
-  src.buffer = buf;
-  const f = a.createBiquadFilter();
-  f.type = "bandpass";
-  f.frequency.value = freq;
-  f.Q.value = 0.8;
-  const g = a.createGain();
-  const t0 = a.currentTime + start;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + len * 0.25);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
-  src.connect(f).connect(g).connect(a.destination);
-  src.start(t0);
-  src.stop(t0 + len + 0.05);
-}
-const tick = () => tone(1500, 0, 0.035, 0.05, "square");
-const sting = () => { tone(660, 0, 0.12, 0.08); tone(990, 0.1, 0.3, 0.08); };
-const whistle = () => { tone(2900, 0, 0.16, 0.05, "sine"); tone(2900, 0.24, 0.55, 0.05, "sine"); };
-const kickSound = () => noise(0, 0.07, 0.25, 320);
-const cheer = () => noise(0, 1.3, 0.14, 1100);
-const groan = () => tone(240, 0, 0.55, 0.06, "sawtooth", 140);
-const champFanfare = () => [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.13, i === 5 ? 0.8 : 0.16, 0.09));
-function buzz(pattern) {
-  if (!root.settings.vibrate || !navigator.vibrate) return;
-  try { navigator.vibrate(pattern); } catch (e) { /* egal */ }
-}
+setupSound(() => root.settings);   // Ton und Vibration: js/sound.js
 let wakeLock = null, wantAwake = false;
 async function keepAwake() {
   wantAwake = true;
@@ -1268,6 +1141,7 @@ function renderGame(animate) {
   ensureTipGame();
   ensurePatrons();
   ensureJokers();
+  pruneGuests();
   syncRoundMembers();
   if (tippOnly()) { renderTippOnly(); maybeReveal(); return; }
   els.stageTipp.hidden = true;
@@ -1573,38 +1447,6 @@ function rangeStart() {
   if (ui.range === "season") return seasonStartOf();
   return 0;
 }
-function computeTable() {
-  const t = rangeStart();
-  const map = new Map();
-  const entry = (id, r) => {
-    if (!map.has(id)) {
-      const i = infoOf(id, r);
-      map.set(id, { id, name: i.name, color: i.color, guest: !!i.guest, got: 0, titles: 0, finals: 0 });
-    }
-    return map.get(id);
-  };
-  let roundsDone = 0, got = 0, first = null;
-  for (const r of allRoundsAll()) {
-    for (const k of r.picks) {
-      if (k.at < t) continue;
-      if (k.free) { entry(k.id, r).titles++; continue; }   // Gastsieg zählt bei Gästen als Titel
-      entry(k.id, r).got++;
-      got++;
-    }
-    const f = r.final;
-    if (f && f.winner && (f.endedAt || 0) >= t) {
-      roundsDone++;
-      if (first == null || r.startedAt < first) first = r.startedAt;
-      entry(f.winner, r).titles++;
-      entry(f.loser, r).got++;
-      got++;
-      entry(f.a, r).finals++;
-      entry(f.b, r).finals++;
-    }
-  }
-  const rows = [...map.values()].sort((a, b) => b.got - a.got || a.titles - b.titles || a.name.localeCompare(b.name, "de"));
-  return { rows, roundsDone, got, first };
-}
 // Anwesenheit je Abend für den Bier-Saldo merken (Wunsch 05.12.2026: wer fehlt, bekommt kein Bier).
 // Der letzte Stand des Abends gilt, so zählt auch eine spätere Korrektur (Emilio wurde am 05.12. erst später als fehlend eingetragen).
 function logPresence() {
@@ -1617,94 +1459,6 @@ function logPresence() {
   const keys = Object.keys(log).sort();
   while (keys.length > 400) delete log[keys.shift()];
   return true;
-}
-function dayKeyOf(ts) {
-  const d = new Date(dayStart(ts));
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-// Wer war bei diesem Bier da, wer aus der Runde fehlte? Gemerkte Anwesenheit des Abends; für Abende davor: alle Stammspieler
-// der Runde außer denen, die an dem Abend als fehlend gezogen wurden, dazu Gäste, die an dem Abend dran waren.
-function recipientsMaker() {
-  const byDay = new Map();
-  for (const r of allRoundsAll()) {
-    for (const k of r.picks) {
-      const d = dayKeyOf(k.at);
-      if (!byDay.has(d)) byDay.set(d, { absent: new Set(), guests: new Set() });
-      const e = byDay.get(d);
-      if (k.absent) e.absent.add(k.id);
-      else if ((r.pot.find((p) => p.id === k.id) || {}).guest) e.guests.add(k.id);
-    }
-    const f = r.final;
-    if (f && f.forfeit && f.loser && f.endedAt) {
-      const d = dayKeyOf(f.endedAt);
-      if (!byDay.has(d)) byDay.set(d, { absent: new Set(), guests: new Set() });
-      byDay.get(d).absent.add(f.loser);
-    }
-  }
-  return (x) => {
-    const day = dayKeyOf(x.at);
-    const log = state.presenceLog && state.presenceLog[day];
-    const base = x.round ? x.round.pot : activePlayers();
-    const ids = new Set();
-    if (log && log.length) log.forEach((id) => ids.add(id));
-    else {
-      const e = byDay.get(day) || { absent: new Set(), guests: new Set() };
-      for (const p of base) if (!p.guest && !e.absent.has(p.id)) ids.add(p.id);
-      e.guests.forEach((id) => ids.add(id));
-    }
-    ids.add(x.id);   // wer holt, ist da
-    const absent = base.filter((p) => !p.guest && !ids.has(p.id)).map((p) => p.id);
-    return { ids: [...ids], absent };
-  };
-}
-function roundAt(ts) {
-  return allRoundsAll().find((r) => r.startedAt <= ts && !(r.final && r.final.endedAt && r.final.endedAt < ts)) || state.round;
-}
-function computeSaldo(start) {
-  const end = seasonEndOf(start);
-  const rec = fetchRecords().filter((x) => x.at >= start && x.at < end);
-  if (!rec.length) return null;
-  // Das Spielergebnis bleibt: Wer öfter holen musste, hat verloren, das wird nicht ausgeglichen (Daniel, 05.12.2026).
-  // Ausgeglichen wird nur, was nichts mit dem Spiel zu tun hat:
-  //  1. Rundengröße: Jedes Mal Holen „kostet“ den Schnitt aller Runden. Wer für viele geholt hat, ist im Plus.
-  //     Als Rundengröße zählt die volle Runde (Anwesende plus Fehlende aus dem Topf), damit Fehlen hier nicht doppelt zählt.
-  //  2. Fehlen: Wer an einem Abend fehlt, bekommt jedes dort geholte Bier gutgeschrieben (verpasst). Bezahlt haben das die,
-  //     die an dem Abend für weniger Leute geholt haben.
-  // Saldo = geholt − Schnitt × Anzahl Holen + verpasst. Die Summe aller Salden ist null.
-  const who = recipientsMaker();
-  const map = new Map();
-  const row = (id) => {
-    if (!map.has(id)) { const i = infoOf(id); map.set(id, { id, name: i.name, color: i.color, guest: !!i.guest, given: 0, count: 0, missed: 0 }); }
-    return map.get(id);
-  };
-  let totalFull = 0;
-  for (const x of rec) {
-    const { ids, absent } = who(x);
-    const e = row(x.id);
-    e.given += ids.length;
-    e.count++;
-    totalFull += ids.length + absent.length;
-    for (const id of absent) row(id).missed++;
-  }
-  const avg = totalFull / rec.length;
-  const rows = [...map.values()].map((e) => ({ ...e, soll: avg * e.count, diff: e.given - avg * e.count + e.missed }))
-    .sort((a, b) => b.diff - a.diff || a.name.localeCompare(b.name, "de"));
-  // Ausgleich: wer im Minus ist, gibt denen im Plus Bier aus (gerundet auf ganze Biere)
-  const cred = rows.filter((r) => r.diff > 0.05).map((r) => ({ r, left: r.diff }));
-  const debt = rows.filter((r) => r.diff < -0.05).map((r) => ({ r, left: -r.diff })).sort((a, b) => b.left - a.left);
-  const transfers = [];
-  for (const d of debt) {
-    for (const c of cred) {
-      if (d.left <= 0.05) break;
-      if (c.left <= 0.05) continue;
-      const amt = Math.min(d.left, c.left);
-      d.left -= amt;
-      c.left -= amt;
-      const n = Math.round(amt);
-      if (n >= 1) transfers.push({ from: d.r, to: c.r, n });
-    }
-  }
-  return { avg, count: rec.length, rows, transfers };
 }
 function kpi(label, value, sub, color) {
   const d = h("div", "kpi");
@@ -1787,33 +1541,6 @@ function renderStats() {
   renderHonors();
 }
 /* Tippkönig: richtige Antworten im Tippspiel je Spieler (Zeitraum wie oben: Heute, Saison, Gesamt) */
-function tipGames(c = state) {
-  const byDay = new Map();
-  for (const g of c.tippArchive || []) if (g && g.day) byDay.set(g.day, g);
-  if (c.tipp && c.tipp.day) byDay.set(c.tipp.day, c.tipp);
-  return [...byDay.values()];
-}
-const dayTs = (d) => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd, 12).getTime(); };
-function computeTippKing() {
-  const today = todayKey(), s0 = seasonStartOf();
-  // Nur Spiele mit mindestens einem Ergebnis zählen (wie beim Joker)
-  const games = tipGames().filter(TP.isScored).filter((g) => (ui.range === "today" ? g.day === today : ui.range === "season" ? seasonStartOf(dayTs(g.day)) === s0 : true));
-  const rows = new Map();
-  for (const g of games) {
-    for (const pid of Object.keys(g.tips)) {
-      const sc = TP.scoreOf(g, pid);
-      const p = state.players.find((x) => x.id === pid);
-      const t = g.tips[pid];
-      const r = rows.get(pid) || { id: pid, name: p ? p.name : t.name, color: p ? p.color : t.color, guest: p ? p.guest : false, games: 0, right: 0, wrong: 0 };
-      r.games++;
-      r.right += sc.right;
-      r.wrong += sc.wrong;
-      rows.set(pid, r);
-    }
-  }
-  const quote = (r) => (r.right + r.wrong ? r.right / (r.right + r.wrong) : -1);
-  return { games: games.length, rows: [...rows.values()].sort((a, b) => b.right - a.right || quote(b) - quote(a) || a.name.localeCompare(b.name, "de")) };
-}
 function renderJokers() {
   const box = els.jokerBox;
   box.replaceChildren();
@@ -2050,6 +1777,7 @@ function renderSquad() {
   els.adminSet.textContent = hasAdmin() ? "Ändern" : "Festlegen";
   renderGroup();
   els.adminRemove.hidden = !hasAdmin();
+  renderBackup();
   els.soundToggle.checked = root.settings.sound;
   els.vibeToggle.checked = root.settings.vibrate;
   const resetArmed = ui.armed === "reset";
@@ -2081,6 +1809,29 @@ function toggleActive(id, on) {
   renderSquad();
   renderGame(false);
 }
+/* Gäste aufräumen (Daniel, 07.12.2026): Wer als Gast eine Saison lang (365 Tage) nicht da war, wird aus dem Kader genommen.
+   Die Statistik bleibt (Namen und Farben stehen auch in den Runden). Kommt er wieder, bekommt er beim Eintragen seine alte Kennung
+   zurück (formerPlayer). Von Hand löschen geht weiterhin jederzeit. */
+const GUEST_IDLE = 365 * 864e5;
+function pruneGuests() {
+  if (root._placeholder || busyNow() || ui.remoteBusy) return;
+  if (GROUP && !(ui.sync && ui.sync.ready)) return;   // erst mit dem gemeinsamen Stand entscheiden
+  const key = state.id + "|" + todayKey();
+  if (ui.prunedFor === key) return;
+  ui.prunedFor = key;
+  const now = Date.now();
+  let dated = false;
+  for (const p of guestList()) if (!p.addedAt) { p.addedAt = now; dated = true; }   // ältere Gäste: ab heute gezählt
+  const inRound = new Set(state.round ? state.round.pot.map((x) => x.id) : []);
+  const gone = guestList().filter((p) => !inRound.has(p.id) && !isPresent(p.id) && now - guestLastSeen(p.id) > GUEST_IDLE);
+  if (gone.length) {
+    const ids = new Set(gone.map((p) => p.id));
+    state.players = state.players.filter((p) => !ids.has(p.id));
+    if (state.presence) state.presence.ids = state.presence.ids.filter((x) => !ids.has(x));
+    toast(`Eine Saison nicht da, aus dem Kader genommen: ${gone.map((p) => p.name).join(", ")}. Die Statistik bleibt.`);
+  }
+  if (dated || gone.length) persist(true);
+}
 // Legt einen Stammspieler oder Gast an. inSheet: aus der Anwesenheits-Abfrage (dort wird die Anwesenheit erst beim Übernehmen gespeichert).
 function addPlayer(raw, guest, inSheet) {
   const name = cleanName(raw);
@@ -2088,8 +1839,13 @@ function addPlayer(raw, guest, inSheet) {
   if (state.players.length >= MAX_ROSTER) { toast(`Höchstens ${MAX_ROSTER} im Kader.`); return null; }
   if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) { toast(`${name} ist schon im Kader.`); return null; }
   const used = new Set(state.players.map((p) => p.color.toLowerCase()));
-  const color = PALETTE.find((c) => !used.has(c)) || PALETTE[state.players.length % PALETTE.length];
-  const p = { id: uid(guest ? "g" : "p"), name, color, active: false, guest: !!guest };
+  // War jemand mit diesem Namen schon einmal dabei (z. B. Gast, der nach einer Saison aus dem Kader genommen wurde),
+  // bekommt er seine alte Kennung zurück: Die Statistik läuft dann weiter wie vorher.
+  const former = formerPlayer(name);
+  const color = former && !used.has(former.color.toLowerCase()) ? former.color
+    : PALETTE.find((c) => !used.has(c)) || PALETTE[state.players.length % PALETTE.length];
+  const p = { id: former ? former.id : uid(guest ? "g" : "p"), name, color, active: false, guest: !!guest };
+  if (guest) p.addedAt = Date.now();
   if (!guest) p.active = activePlayers().length < MAX_WHEEL;
   state.players.push(p);
   if (!inSheet) {
@@ -2143,39 +1899,6 @@ function syncBackdrop() {
 }
 
 /* ---------- Biertempo ---------- */
-const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const fmtTime = (ts) => new Date(ts).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-function fmtDur(ms) {
-  const m = Math.max(0, Math.round(ms / 60000));
-  if (m < 1) return "unter einer Minute";
-  if (m < 60) return `${m} ${m === 1 ? "Minute" : "Minuten"}`;
-  const hh = Math.floor(m / 60), mm = m % 60;
-  return mm ? `${hh} Std ${mm} Min` : `${hh} ${hh === 1 ? "Stunde" : "Stunden"}`;
-}
-function shortDur(ms) {
-  const m = Math.max(0, Math.round(ms / 60000));
-  return m < 60 ? `${m} Min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Std`;
-}
-// Alle tatsächlich geholten Biere ab einem Zeitpunkt, zeitlich sortiert
-function beerLog(from = 0) {
-  const out = [];
-  for (const r of allRoundsAll()) {
-    for (const k of r.picks) if (!k.absent && !k.free && k.at >= from) out.push({ id: k.id, at: k.at });
-    const f = r.final;
-    if (f && f.loser && !f.forfeit && f.endedAt && f.endedAt >= from) out.push({ id: f.loser, at: f.endedAt });
-  }
-  for (const d of state.debts) if (d.settledAt && d.settledAt >= from) out.push({ id: d.playerId, at: d.settledAt });
-  return out.sort((a, b) => a.at - b.at);
-}
-// Abstände zwischen zwei Bieren am selben Abend
-function gapsOf(log) {
-  const g = [];
-  for (let i = 1; i < log.length; i++) {
-    if (dayStart(log[i].at) !== dayStart(log[i - 1].at)) continue;
-    g.push({ ms: log[i].at - log[i - 1].at, at: log[i].at, id: log[i].id });
-  }
-  return g;
-}
 function sinceLastBeer() {
   const log = beerLog(dayStart());
   return log.length ? Date.now() - log[log.length - 1].at : null;
@@ -2470,6 +2193,7 @@ function createComp() {
 function deleteComp(id) {
   const c = root.competitions.find((x) => x.id === id);
   if (!c || root.competitions.length < 2) return;
+  snapshot(`vor dem Löschen von „${c.name}“`);
   root.competitions = root.competitions.filter((x) => x.id !== id);
   if (GROUP) SYNC.removeComp(id);
   if (state.id === id) {
@@ -3499,6 +3223,7 @@ async function remoteShot(ev, shared) {
 function hookRemoved(cid) {
   const c = root.competitions.find((x) => x.id === cid);
   if (!c) return;
+  snapshot(`„${c.name}“ auf einem anderen Handy gelöscht`);
   root.competitions = root.competitions.filter((x) => x.id !== cid);
   if (!root.competitions.length) {
     const n = newCompetition("FCA-Spieltage", true, null);
@@ -3517,6 +3242,8 @@ function hookRemoved(cid) {
 function hookRounds(cid, rounds) {
   const c = root.competitions.find((x) => x.id === cid);
   if (!c) return;
+  const keep = new Set(rounds.map((r) => r.id));
+  if (c.rounds.some((r) => !keep.has(r.id))) snapshot(`Runden von „${c.name}“ auf einem anderen Handy gelöscht`);
   c.rounds = rounds;
   saveLocal();
   if (c !== state) return;
@@ -3527,6 +3254,7 @@ function hookRounds(cid, rounds) {
 function hookTipps(cid, games, removed) {
   const c = root.competitions.find((x) => x.id === cid);
   if (!c) return;
+  if (removed && removed.length && c.tippArchive.some((g) => removed.includes(g.day))) snapshot(`Tipp-Archiv von „${c.name}“ auf einem anderen Handy gelöscht`);
   if (removed && removed.length) c.tippArchive = c.tippArchive.filter((g) => !removed.includes(g.day));
   for (const g of games) archiveGame(c, g);
   saveLocal();
@@ -3726,6 +3454,102 @@ async function doJoin(code) {
   location.replace(SYNC.inviteUrl(code));
 }
 
+/* ---------- Datensicherung (js/backup.js, seit 1.14.0) ---------- */
+let snapInfo;   // {at, reason} der automatischen Kopie (zwischengespeichert, die Kopie selbst kann groß sein)
+function snapMeta() {
+  if (snapInfo === undefined) { const s = BK.loadSnapshot(SNAP_KEY); snapInfo = s ? { at: s.at, reason: s.reason } : null; }
+  return snapInfo;
+}
+// Automatische Kopie, bevor etwas gelöscht wird (nur auf diesem Handy)
+function snapshot(reason, force) {
+  if (!BK.saveSnapshot(SNAP_KEY, root, reason, APP_VERSION, force)) return;
+  snapInfo = undefined;
+  if (ui.tab === "squad") renderBackup();
+}
+function renderBackup() {
+  const s = snapMeta();
+  els.backupInfo.textContent = "Alle Meisterschaften mit Runden, Statistik und Tipps als Datei. Ab und zu herunterladen und gut aufheben, z. B. in WhatsApp an dich selbst schicken."
+    + (s ? ` Automatische Kopie vom ${fmtDay(s.at)}, ${fmtTime(s.at)} Uhr (${s.reason}): „Zurückholen“.` : "");
+  els.snapshotBtn.hidden = !s;
+  const busy = busyNow() || !!root._placeholder;
+  els.backupBtn.disabled = busy;
+  els.restoreBtn.disabled = busy;
+  els.snapshotBtn.disabled = busy;
+}
+async function downloadBackup() {
+  const name = BK.fileName(new Date());
+  const file = new File([JSON.stringify(BK.makeBackup(root, APP_VERSION))], name, { type: "application/json" });
+  // Am Handy: Teilen-Menü (In Dateien sichern, WhatsApp …); sonst ganz normal herunterladen
+  if (navigator.canShare && navigator.share) {
+    try {
+      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Bier-Roulette Sicherung" }); return; }
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+  toast(`Sicherung gespeichert: ${name}`);
+}
+// Rückfrage im Fenster der Gruppe (Titel, Text, zwei Knöpfe)
+function openConfirm(title, text, okLabel, onOk) {
+  if (busyNow()) return;
+  els.groupSheetActions.replaceChildren(
+    btn("sheet-undo", "Abbrechen", closeGroupSheet),
+    btn("sheet-next", okLabel, () => { closeGroupSheet(); onOk(); })
+  );
+  els.groupLink.hidden = true;
+  els.connectForm.hidden = true;
+  els.groupTitle.textContent = title;
+  els.groupText.textContent = text;
+  els.groupSheet.hidden = false;
+  els.sheetBackdrop.hidden = false;
+}
+function offerRestore(b, what) {
+  const date = b.at ? `${fmtDay(b.at)}, ${fmtTime(b.at)} Uhr` : "unbekannt";
+  openConfirm(`${what} einspielen?`,
+    `Stand vom ${date}: ${BK.summary(b)}. Diese Meisterschaften werden durch den Stand der Sicherung ersetzt` + (GROUP ? ", für alle Handys der Gruppe" : "")
+    + ". Andere Meisterschaften bleiben. Der jetzige Stand wird vorher automatisch kopiert.",
+    "Einspielen", () => requireAdmin("Sicherung einspielen", () => doRestore(b)));
+}
+function doRestore(b) {
+  if (root._placeholder || busyNow()) return;
+  snapshot("vor dem Einspielen", true);
+  const ids = BK.applyBackup(root, b);
+  if (!ids.length) { toast(`Kein Platz: höchstens ${MAX_COMPS} Meisterschaften.`); return; }
+  resetUi();
+  ui.prunedFor = null;
+  if (!root.competitions.some((c) => c.id === root.activeId)) root.activeId = b.activeId;
+  state = root.competitions.find((c) => c.id === root.activeId) || root.competitions[0];
+  root.activeId = state.id;
+  if (!save(root, STORE_KEY)) toast("Speichern klappt in diesem Browser nicht. Privater Modus?");
+  if (GROUP) ids.forEach((id) => SYNC.changed(id, false));
+  toast(`Sicherung vom ${b.at ? fmtDay(b.at) : "?"} eingespielt.`);
+  renderAll(true);
+}
+async function pickRestoreFile() {
+  const f = els.restoreInput.files && els.restoreInput.files[0];
+  els.restoreInput.value = "";
+  if (!f) return;
+  let b;
+  try { b = BK.parseBackup(await f.text()); } catch (e) { toast(e.message || "Die Datei ist keine Sicherung vom Bier-Roulette."); return; }
+  offerRestore(b, "Sicherung");
+}
+function offerSnapshot() {
+  const s = BK.loadSnapshot(SNAP_KEY);
+  if (!s) { snapInfo = undefined; renderBackup(); return; }
+  let b;
+  try { b = BK.parseBackup(s.data); } catch (e) { toast(e.message); return; }
+  b.at = s.at;
+  offerRestore(b, "Automatische Kopie");
+}
+
 /* ---------- Bereiche ---------- */
 const views = { game: $("view-game"), stats: $("view-stats"), squad: $("view-squad") };
 function switchTab(tab) {
@@ -3850,6 +3674,7 @@ els.resetBtn.addEventListener("click", () => {
   requireAdmin("Statistik zurücksetzen", resetStats);
 });
 function resetStats() {
+  snapshot(`vor dem Zurücksetzen von „${state.name}“`);
   if (GROUP) SYNC.clearHistory(state.id);
   state.rounds = [];
   state.lastDone = null;
@@ -3865,6 +3690,10 @@ function resetStats() {
   renderSquad();
   renderGame(false);
 }
+els.backupBtn.addEventListener("click", downloadBackup);
+els.restoreBtn.addEventListener("click", () => { if (!busyNow()) els.restoreInput.click(); });
+els.restoreInput.addEventListener("change", pickRestoreFile);
+els.snapshotBtn.addEventListener("click", offerSnapshot);
 els.soundToggle.addEventListener("change", () => {
   root.settings.sound = els.soundToggle.checked;
   if (root.settings.sound) unlockAudio();

@@ -21,11 +21,11 @@
 
 ## Technik
 
-- Reines HTML, CSS und JavaScript (ES-Module), **kein Build-Schritt**. Abhängigkeiten: Google Fonts und das Firebase-SDK als Kopie in `vendor/firebase/` (wird nur im gemeinsamen Modus geladen).
-- Gehostet über **GitHub Pages** aus dem Branch `main`, Wurzelverzeichnis. Ein Push auf `main` geht automatisch online (dauert 1–2 Minuten).
+- Reines HTML, CSS und JavaScript (ES-Module), **kein Build-Schritt**. Abhängigkeiten: Schriften in `vendor/fonts/` (`css/fonts.css`, seit 1.14.0; vorher Google Fonts) und das Firebase-SDK als Kopie in `vendor/firebase/` (wird nur im gemeinsamen Modus geladen). Keine fremden Server beim Start (prüft `tests/pruefung.mjs`).
+- Gehostet über **GitHub Pages** aus dem Branch `main`, Wurzelverzeichnis. Ein Push auf `main` geht automatisch online (dauert 1–2 Minuten). Seit 1.14.0 laufen bei jedem Push alle Tests auf GitHub (`.github/workflows/tests.yml` → `tests/alle.py`); sobald unter Settings → Pages die Quelle „GitHub Actions“ eingestellt ist, veröffentlicht der Ablauf erst nach grünen Tests (vorher meldet er nur einen Hinweis). Notfall: Run workflow mit „ohne Tests“.
 - Installierbar als App (PWA): `manifest.webmanifest`, `sw.js`.
 - `sw.js` (1.13.2, Durchsicht 07.12.2026): GitHub Pages schickt `Cache-Control: max-age=600`. Deshalb lädt die Installation einer neuen Fassung mit `cache: "reload"` und die Hintergrund-Auffrischung mit `cache: "no-cache"` (`fresh`); sonst landete die alte `js/app.js` in der neuen Fassung. Seitenaufruf: Netz zuerst, aber höchstens `NAV_WAIT` = 3 s, dann die gespeicherte `index.html`; gespeichert wird nur die App-Seite selbst mit Status ok (vorher wurde dort durch ein zu spätes `clone()` praktisch nie gespeichert). Geprüft mit `tests/neue_fassung.py`.
-- **Bei jeder Veröffentlichung `VERSION` in `sw.js` und `APP_VERSION` in `js/app.js` hochzählen**, sonst sehen Handys mit installierter App die alte Fassung.
+- **Bei jeder Veröffentlichung `VERSION` in `sw.js` und `APP_VERSION` in `js/app.js` hochzählen**, sonst sehen Handys mit installierter App die alte Fassung. **Neue Dateien in `SHELL` in `sw.js` eintragen**, sonst startet die App ohne Netz nicht (beides prüft `tests/pruefung.mjs`).
 
 ### Dateien
 
@@ -34,6 +34,11 @@
 | `index.html` | Grundgerüst: Spiel, Statistik, Kader, Ergebnis-Fenster |
 | `css/style.css` | Gestaltung (dunkles Stadion-Thema, Farbwerte als Variablen in `:root`) |
 | `js/app.js` | Ablauf und Oberfläche |
+| `js/stats.js` | Auswertungen ohne Bildschirm (seit 1.14.0 aus `app.js`): `allRounds`, `infoOf`, `computeTable`, `computeSaldo`, `beerLog`, `computeTippKing`, `formerPlayer`, `guestLastSeen` … Jede Funktion bekommt die Meisterschaft als ersten Wert; `app.js` hat gleichnamige dünne Verbindungen für `state` |
+| `js/util.js` | Zeit (Abend bis 6 Uhr, Saison Juli–Juni), Formate, Zufall (`pick`, `shuffle`) |
+| `js/sound.js` | Ton und Vibration (`setupSound(() => root.settings)`) |
+| `js/backup.js` | Datensicherung: `makeBackup`, `parseBackup`, `applyBackup`, automatische Kopie (`saveSnapshot`) |
+| `css/fonts.css`, `vendor/fonts/` | Schriften Barlow, Barlow Condensed, Big Shoulders Display (woff2, latin und latin-ext, SIL OFL in `vendor/fonts/OFL.txt`) |
 | `js/wheel.js` | Rad zeichnen, drehen, Zeiger-Mathematik |
 | `js/shootout.js` | Regeln des Elfmeterschießens |
 | `js/store.js` | Speichern auf dem Gerät (localStorage), Datenmodell, Standard-Kader |
@@ -42,7 +47,8 @@
 | `js/sync.js` | Gemeinsamer Stand über Firebase: Hochladen per Transaktion, Zusammenführen (`merge3`), Gruppe anlegen/beitreten |
 | `vendor/firebase/` | Firebase JS SDK 13.1.0 (app, auth, firestore), unverändert bis auf die Importpfade |
 | `firestore.rules` | Sicherheitsregeln (in der Konsole unter Firestore → Regeln veröffentlicht; bei Änderung dort neu einfügen) |
-| `tests/` | Zwei-Handy- und Tipp-Test mit nachgebauter Firebase, Regel-Tests ohne Browser (`tests/README.md`) |
+| `tests/` | Zwei-Handy- und Tipp-Test mit nachgebauter Firebase, Regel-Tests ohne Browser, alle auf einmal mit `python3 tests/alle.py` (`tests/README.md`) |
+| `.github/workflows/tests.yml` | Automatische Tests bei jedem Push, Veröffentlichen auf main erst nach grünen Tests |
 
 ### Datenmodell (`js/store.js`)
 
@@ -50,7 +56,7 @@ Gespeichert wird ein Objekt `{version: 2, activeId, competitions, settings, admi
 
 - `admin`: `{salt, hash}` der Admin-PIN (SHA-256) oder `null`. `requireAdmin(was, fn)` schützt Rückgängig, Löschen, Abbrechen, Kampflos, Zurücksetzen und Meisterschaft löschen. Geprüft wird in der App (gilt im gemeinsamen Modus für alle Handys der Gruppe); bewusst ohne Server-Prüfung, mit Daniel so abgestimmt (08.11.2026).
 
-- `players`: `{id, name, color, active, guest}` – Kader, max. 20 (`MAX_ROSTER`). Stammspieler: `active` = spielt mit, max. 10 (`MAX_WHEEL`). Gäste (`guest: true`) sind nie `active`; sie stehen nur im Topf, solange sie heute als anwesend markiert sind (`syncRoundMembers`). Rad max. 12 Felder (`MAX_ON_WHEEL`).
+- `players`: `{id, name, color, active, guest, addedAt}` – Kader, max. 20 (`MAX_ROSTER`). `addedAt` nur bei Gästen (seit 1.14.0). Stammspieler: `active` = spielt mit, max. 10 (`MAX_WHEEL`). Gäste (`guest: true`) sind nie `active`; sie stehen nur im Topf, solange sie heute als anwesend markiert sind (`syncRoundMembers`). Rad max. 12 Felder (`MAX_ON_WHEEL`).
 - `presence`: `{day, ids}` – wer an diesem Abend da ist. Ein Abend geht bis 6 Uhr früh (`dayStart`). Ohne Eintrag für heute fragt die App vor dem ersten Dreh nach. `presenceLog`: dasselbe für frühere Abende `{Tag: [ids]}` (seit 1.13.0, für den Bier-Saldo).
 - `round`: laufende Runde – `pot` (alle Mitspieler beim Start, auch Fehlende), `picks` (`{id, at, absent, beers, debtId}`), `undos` (Zähler für bewusstes Zurücknehmen, nur wenn > 0), `final` (Elfmeterschießen mit `shots`, `winner`, `loser`, `forfeit`, `postponed`, `beers`, `debtId`).
 - `pending`: Runden mit verschobenem Finale (werden über Hinweise nachgeholt).
@@ -69,6 +75,7 @@ Gespeichert wird ein Objekt `{version: 2, activeId, competitions, settings, admi
 - Finale mit Fehlendem: Auswahl „Nächstes Mal nachholen“ (→ `pending`, neue Runde startet) oder „kampflos“ (Fehlender verliert, Schuld).
 - Gäste spielen kein Finale: Sind nur noch zwei Stammspieler übrig und noch Gäste im Topf, ist „Gastrunde“ (nur Gäste auf dem Rad, `isGuestRound`, Satz darüber `#stageNote`). Das Finale startet erst, wenn `finalDue` gilt.
 - Letzter Gast (seit 1.13.0, entschieden 05.12.2026): Ist nur noch ein Gast übrig (`soloGuest`), steht statt des Rads `#stageGuest` mit Text, Knopf „Weiter zum Finale“ → `guestThrough` trägt eine Ziehung mit `free: true` ein (kein Bier, keine Schuld, kein Ergebnisfenster, „Gastsieg“). `free`-Ziehungen zählen nirgends als Bier (`beerLog`, `duties`, `fetchRecords`, „Bier Nr.“), in der Statistik als Titel des Gasts, im Kader als „Gastsieg“. Andere Handys spielen sie nicht als Dreh vor (`applyRemote`, Meldung). Seit 1.13.2 sperrt `ui.guestBusy` den Knopf, bis der Server antwortet: Ein Doppeltipp drehte sonst das Rad mit den beiden Finalisten, danach warf `startFinal` bei jedem Zeichnen einen Fehler und das Spiel hing auf allen Handys. Absicherung: `startFinal` liefert `false` ohne zwei Stammspieler, `spin()` dreht nicht, wenn das Finale ansteht (Hinweis auf Rückgängig).
+- Gäste aufräumen (1.14.0, Daniel, 07.12.2026): `pruneGuests` (einmal pro Tag und Meisterschaft, in der Gruppe erst nach `ready`) nimmt Gäste aus dem Kader, die `GUEST_IDLE` = 365 Tage nicht da waren (`guestLastSeen`: `addedAt`, Anwesenheit, Topf, Ziehungen, Tipps; nicht wer heute da ist oder im Topf der laufenden Runde steht). Ältere Gäste ohne `addedAt` bekommen beim ersten Mal das heutige Datum. `addPlayer` gibt einem Namen, der früher schon dabei war, die alte Kennung und Farbe zurück (`formerPlayer`), so läuft die Statistik weiter (gilt auch für Stammspieler).
 - Diese Regeln sind mit Daniel abgestimmt (07.11.2026); Änderungen nur nach Rücksprache.
 
 ### Tippspiel und Live-Daten
@@ -93,6 +100,16 @@ Gespeichert wird ein Objekt `{version: 2, activeId, competitions, settings, admi
 - Joker (`jokerAwards` in `js/tipp.js`, `ensureJokers`/`useJoker` in `js/app.js`): `jokers` = `[{id, playerId, name, color, season, block, right, wonAt, usedAt, roundId}]`, geteilt (BYID). Feste Kennung `j{Saison}-{Block}-{Spieler}`, jedes Handy vergibt dieselben. Einsetzen = letzte Ziehung zurück (wie Rückgängig, ohne PIN), `usedAt` setzen, nach 1,3 s neu drehen. Andere Handys: `applyRemote` erkennt verbrauchte Joker (Fenster zu, Meldung); `remoteEvents` wertet „gleiche Anzahl Ziehungen, letzte anders“ als neuen Dreh. Fenster „Joker für …“ einmal pro Handy (`fca-bier-roulette:jokers-seen`). Ältere App-Fassungen kennen `jokers` nicht und würden die Liste beim Hochladen leeren; Vergaben stellt `ensureJokers` wieder her, ein Verbrauch könnte verloren gehen. Deshalb lädt die App bei einer neuen Fassung einmal neu (`controllerchange`).
 - **Saufen / Nur tippen** (seit 1.10.0, Wunsch 02.12.2026): `evening` = `{day, mode: spin|tipp}` geteilt, gilt für den Abend. Ohne Eintrag: Heimspiel (`match.fcaFirst`) = Saufen, Auswärtsspiel = Nur tippen (`eveningMode`). Schalter `#modeSeg` („Mit Saufen / Nur tippen“, bis 1.10.1 „Mit Rad“) steckt seit 1.10.1 im Fenster „Wer ist da?“; bei „Nur tippen“ oben rechts nur ein kleiner Knopf „Mit Saufen“ (`#wheelOnBtn`). Bei „Nur tippen“ (`tippOnly`, nie mitten in Dreh/Schuss/Ergebnis): Karte `#stageTipp` (`renderTippOnly`) statt Rad, Namensleiste, Hinweise, Ticker und Anwesenheit; seit 1.11.0 ohne großen Knopf unten (`#ctaZone` versteckt): vor der Sperre Namensliste in `#stTable` (Antippen → `tipFor` öffnet das Formular), danach die Tabelle (`tipTable`, dieselbe wie im Tippspiel-Fenster) und „Tippstand öffnen“. Keine Paten (`ensurePatrons` und Paten-Fenster aus), Auflösung nur „Richtig/Daneben“ ohne Prozente, Tipp-Tabelle mit „Richtig“ statt „Feld“. Tippen dürfen alle Stammspieler; Gäste nur, wenn heute da oder über „+ Gast tippt mit“ (seit 1.12.0, vorher alle Gäste aus dem Kader). `renderChrome`, `renderTipBar`, `renderNotices` geben in diesem Modus an `renderTippOnly` ab.
 - Spiel-Suche: `LEAGUES` = 1. Liga, 2. Liga, DFB-Pokal (`dfb`; von Daniel am 02.12.2026 bestätigt: Pokalspiel wurde erkannt; Fehler dort werden ignoriert). Heim/Auswärts egal (`fcaFirst`).
+
+## Datensicherung (seit 1.14.0)
+
+- `js/backup.js`, Knöpfe in Kader → Einstellungen (`renderBackup`, `downloadBackup`, `pickRestoreFile`, `offerSnapshot`, `doRestore`). Datei = `{typ: "fca-bier-roulette-sicherung", fassung, app, at, activeId, competitions}` ohne Admin-PIN und Einstellungen; geprüft mit `normComp`.
+- Einspielen (`applyBackup`): Meisterschaften mit gleicher Kennung ersetzen, andere dazu, der Rest bleibt; immer mit `requireAdmin` und Rückfrage (`openConfirm`, nutzt `#groupSheet`). Läuft dieselbe Runde, wird `round.undos` erhöht, sonst hielte `freshen` den Stand für veraltet. In der Gruppe meldet `SYNC.changed` jede geänderte Meisterschaft; Runden auf dem Server, die in der Datei fehlen, kommen über den Listener zurück (Einspielen ergänzt, löscht auf dem Server nichts).
+- Automatische Kopie (`snapshot` → `BK.saveSnapshot`, Schlüssel `fca-bier-roulette:snapshot[:CODE]`, nur auf dem Gerät): vor Zurücksetzen, Meisterschaft löschen und Einspielen, und wenn `hookRounds`/`hookRemoved`/`hookTipps` merken, dass ein anderes Handy etwas gelöscht hat. Eine Kopie unter 10 Minuten wird nicht überschrieben (es zählt der Stand vor der ersten Löschung), außer vor dem Einspielen.
+
+## Gestaltung
+
+- `--chalk-3` (graue Schrift) seit 1.14.0 0,6 statt 0,42 (Kontrast etwa 6,5:1), `--chalk-2` 0,8. Knöpfe mindestens 44 px; die kleinen oben (`.champ-pill`, `.pill-btn`, `.round-icon`) behalten ihre Größe und bekommen per `::after` eine unsichtbare größere Tippfläche.
 
 ## Lokal testen
 
@@ -123,4 +140,4 @@ Dann `http://localhost:8080` öffnen und in den Entwicklertools die Handy-Ansich
 - „Mit Saufen“ (`#wheelOnBtn`) braucht seit 1.12.0 zweimal Tippen (`arm("wheelOn")`).
 - Admin-PIN liegt in `groups/{code}.admin` und gilt für alle Handys der Gruppe. Prüfung nur in der App (Schutz vor Versehen, nicht vor Technikern).
 - iPhone: Die App auf dem Home-Bildschirm hat einen eigenen Speicher. Wer sie dort ohne Gruppe öffnet, wird nach dem Link gefragt (sonst Kader → Gemeinsam spielen).
-- Testen: `tests/zwei_handys.py`, `tests/tipps.py`, `tests/paten.py`, `tests/joker.py`, `tests/veraltet.py`, `tests/nurtippen.py`, `tests/nachtrag.py`, `tests/gastrunde.py` und `tests/saldo.py` mit nachgebauter Firebase, `tests/neue_fassung.py` für den Offline-Teil (eigener Server, Port 8092), Regeln ohne Browser mit `node tests/tippspiel.mjs`, `node tests/abgleich.mjs`, `node tests/rad.mjs`. Die echte Datenbank ist aus der Claude-Umgebung nicht erreichbar; ein Kurztest gegen Firebase geht über Daniels Chrome auf der GitHub-Pages-Seite. Warten in Playwright-Tests immer mit `page.wait_for_timeout`, nicht `time.sleep` (sonst antwortet die Test-Datenbank nicht). Wird ein Fehlender gezogen, dreht die App von selbst nach: Tests müssen dieses zweite Ergebnis abwarten (`settle` in `tests/tipps.py` und `tests/veraltet.py`, seit 07.12.2026), sonst scheitern sie zufällig.
+- Testen: `tests/zwei_handys.py`, `tests/tipps.py`, `tests/paten.py`, `tests/joker.py`, `tests/veraltet.py`, `tests/nurtippen.py`, `tests/nachtrag.py`, `tests/gastrunde.py` und `tests/saldo.py` mit nachgebauter Firebase, `tests/neue_fassung.py` für den Offline-Teil (eigener Server, Port 8092), `tests/gaeste.py`, `tests/sicherung.py`, Regeln ohne Browser auch `node tests/statistik.mjs` und `node tests/pruefung.mjs`; alles zusammen mit `python3 tests/alle.py`, Regeln ohne Browser mit `node tests/tippspiel.mjs`, `node tests/abgleich.mjs`, `node tests/rad.mjs`. Die echte Datenbank ist aus der Claude-Umgebung nicht erreichbar; ein Kurztest gegen Firebase geht über Daniels Chrome auf der GitHub-Pages-Seite. Warten in Playwright-Tests immer mit `page.wait_for_timeout`, nicht `time.sleep` (sonst antwortet die Test-Datenbank nicht). Wird ein Fehlender gezogen, dreht die App von selbst nach: Tests müssen dieses zweite Ergebnis abwarten (`settle` in `tests/tipps.py` und `tests/veraltet.py`, seit 07.12.2026), sonst scheitern sie zufällig.

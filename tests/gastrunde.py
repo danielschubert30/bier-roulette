@@ -130,3 +130,4 @@ with sync_playwright() as p:
     check("Nach Rückgängig: Finale der letzten zwei", vis(C, "#stageFinal") and not [e for e in errors if "Service Worker" not in e], txt(C, "#stageFinal")[:60])
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
+sys.exit(0 if results and all(results) else 1)

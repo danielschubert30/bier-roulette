@@ -201,3 +201,4 @@ with sync_playwright() as p:
     print("Bilder:", OUT + "/t-*.png")
     b.close()
 print(f"\n{results.count(True)} von {len(results)} Prüfungen bestanden")
+sys.exit(0 if results and all(results) else 1)

@@ -5,6 +5,7 @@
 #     (früher landete die alte js/app.js in der neuen Fassung, „Neu laden“ half bis zu 10 Minuten nicht).
 #  2. Start ohne Netz.
 #  3. Eine Fehlerseite (404) oder eine andere geöffnete Datei ersetzt nicht die gespeicherte App.
+#  Dazu: Die Schriften kommen auch ohne Netz (seit 1.14.0 im Projekt statt von Google).
 #  4. Schwaches Netz: Antwortet der Server nicht, startet die App nach etwa 3 Sekunden aus dem Speicher
 #     (früher wartete sie, bis der Server antwortete oder aufgab).
 # Start: "python3 tests/neue_fassung.py" (eigener Server auf Port 8092, kein http.server nötig).
@@ -30,10 +31,6 @@ for name in ("index.html", "manifest.webmanifest", "sw.js"):
     shutil.copy(os.path.join(REPO, name), SITE)
 for name in ("css", "js", "assets", "vendor"):
     shutil.copytree(os.path.join(REPO, name), os.path.join(SITE, name))
-# Ohne Google-Schriften (nur in der Kopie), damit der Test nicht von fremden Servern abhängt
-_ix = os.path.join(SITE, "index.html")
-_html = open(_ix).read()
-open(_ix, "w").write(re.sub(r'<link rel="(stylesheet|preconnect)" href="https://fonts\.[^>]+>\n?', "", _html))
 OLD = re.search(r'APP_VERSION = "([^"]+)"', open(os.path.join(SITE, "js/app.js")).read()).group(1)
 
 class Pages(SimpleHTTPRequestHandler):
@@ -127,6 +124,8 @@ with sync_playwright() as p:
         print("Neuladen ohne Netz:", str(e)[:120])
     got3 = version(pg)
     check("Start ohne Netz", got3 == cur, got3)
+    fonts = pg.evaluate("document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))")
+    check("Ohne Netz: Schriften aus dem Speicher (seit 1.14.0 im Projekt)", "Barlow Condensed" in fonts and "Big Shoulders Display" in fonts, ", ".join(sorted(set(fonts))))
     ctx.set_offline(False); DOWN["on"] = False
 
     # 3) Fehlerseite oder eine andere Datei im Browser ersetzt nicht die gespeicherte App

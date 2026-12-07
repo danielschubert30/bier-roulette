@@ -10,7 +10,14 @@
 - `veraltet.py`: Handy mit veraltetem Stand löscht keine Ziehung (Fall Schaufi, 02.12.2026); Rückgängig und Abbrechen wirken weiter.
 - `joker.py`: Joker nach 5 Tippspielen, Einsetzen im Ergebnisfenster, zweites Handy sieht es mit (`W=360` für schmale Handys).
 - `paten.py`: Paten für Ausgeschiedene und Tippkönig auf zwei Handys (mit nachgestellten Live-Daten; `W=360` für schmale Handys).
-- `tippspiel.mjs`, `abgleich.mjs`, `rad.mjs`: Regeln ohne Browser, Start mit `node tests/…`.
+- `gaeste.py`: Gäste, die 365 Tage nicht da waren, verschwinden aus dem Kader; Statistik bleibt; wieder eingetragen mit alter Kennung; von Hand löschen (1.14.0).
+- `sicherung.py`: Datensicherung herunterladen, automatische Kopie beim Zurücksetzen und Zurückholen, Einspielen mit PIN, falsche Datei; zwei Handys: A setzt zurück, B holt es mit seiner Kopie zurück (1.14.0).
+- `tippspiel.mjs`, `abgleich.mjs`, `rad.mjs`, `statistik.mjs`: Regeln ohne Browser, Start mit `node tests/…` (`statistik.mjs`: Saldo, Tabelle, Champion, Biertempo, frühere Spieler aus `js/stats.js`).
+- `pruefung.mjs`: vor jeder Veröffentlichung: Versionsnummern in `js/app.js` und `sw.js` gleich, jede Datei der App in der Offline-Liste von `sw.js`, keine fremden Server beim Start.
 - `fakefb/`: Ersatz für die Firebase-Bausteine. Die Test-Datenbank läuft im Testprogramm (`fakeserver.py`), die Handys sprechen über `window.__fb` mit ihr.
 
-Voraussetzung: Python mit Playwright. Im Projektordner `python3 -m http.server 8080` starten, dann `python3 tests/zwei_handys.py` (optional `CHROME=/pfad/zu/chrome`).
+Voraussetzung: Python mit Playwright und Node 22. **Alle Tests:** `python3 tests/alle.py` im Projektordner (startet den Webserver selbst; nur einzelne: `python3 tests/alle.py gaeste saldo`). Ein Browser-Test, der scheitert, läuft einmal neu, weil die Tests mit festen Wartezeiten arbeiten. Jeder Test meldet am Ende „x von y Prüfungen bestanden“ und endet bei einem Fehler mit Exit-Code 1.
+
+Einzeln: im Projektordner `python3 -m http.server 8080` starten, dann z. B. `python3 tests/zwei_handys.py` (optional `CHROME=/pfad/zu/chrome`).
+
+Auf GitHub laufen dieselben Tests bei jedem Push (`.github/workflows/tests.yml`); auf `main` wird erst danach veröffentlicht.

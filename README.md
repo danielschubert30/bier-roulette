@@ -46,6 +46,13 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Bis zu 10 Stammspieler, dazu Gäste: Das Rad hat höchstens 12 Felder.
 - Gäste trägst du unter „Anwesenheit“ ein. Sie drehen nur an diesem Abend mit, stehen aber in der Statistik. Ein Finale spielen nur Stammspieler.
 - Stammspieler lassen sich jederzeit hinzufügen oder entfernen, auch mitten in einer Runde.
+- Gäste, die eine Saison lang nicht da waren, verschwinden von selbst aus der Liste. Die Statistik bleibt, und trägst du den Gast wieder ein, geht seine alte Statistik weiter. Löschen von Hand geht jederzeit.
+
+## Datensicherung
+
+- Kader → Einstellungen → Datensicherung → „Herunterladen“: Alles (Meisterschaften, Runden, Statistik, Tipps) als Datei. Am Handy öffnet sich das Teilen-Menü: in Dateien sichern oder per WhatsApp an dich selbst schicken. Ab und zu machen, z. B. nach jedem Spieltag.
+- „Einspielen“: Eine solche Datei zurückholen. Die App fragt vorher nach (mit Datum und Inhalt) und braucht die Admin-PIN, falls eine festgelegt ist. In der gemeinsamen Runde gilt das für alle Handys.
+- Aus Versehen zurückgesetzt oder gelöscht? Jedes Handy macht vorher automatisch eine Kopie, auch wenn ein anderes Handy gelöscht hat. Dann steht dort „Zurückholen“.
 
 ## Gemeinsam spielen
 
@@ -67,5 +74,6 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 
 - Anforderungen und Ideen: [ANFORDERUNGEN.md](ANFORDERUNGEN.md)
 - Technische Übergabe: [CLAUDE.md](CLAUDE.md)
+- Tests: `python3 tests/alle.py` (Beschreibung in [tests/README.md](tests/README.md)). Auf GitHub laufen sie bei jedem Hochladen automatisch; auf `main` geht die App erst nach grünen Tests online (sobald unter Settings → Pages die Quelle „GitHub Actions“ eingestellt ist).
 
 Private Fan-Spielerei, keine offizielle App des FC Augsburg.

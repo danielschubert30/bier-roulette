@@ -1,0 +1,83 @@
+# Automatische Tests vor dem Livegang (seit 1.14.0, Durchsicht 07.12.2026).
+# - Bei jedem Push (jeder Zweig) und bei Pull Requests laufen alle Tests (tests/alle.py).
+# - Auf main wird die App erst nach grünen Tests veröffentlicht. Dafür muss GitHub Pages einmal umgestellt werden:
+#   Settings → Pages → Build and deployment → Source: „GitHub Actions“. Vorher veröffentlicht GitHub weiter direkt aus main
+#   (ohne Tests), und dieser Ablauf meldet das nur als Hinweis.
+# - Notfall (Tests hängen, Korrektur muss sofort online): Actions → „Tests und Veröffentlichen“ → Run workflow → „ohne Tests“.
+name: Tests und Veröffentlichen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      ohne_tests:
+        description: "Notfall: ohne Tests veröffentlichen"
+        type: boolean
+        default: false
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.ohne_tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Browser für die Tests installieren
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+      - name: Alle Tests
+        run: python tests/alle.py
+
+  veroeffentlichen:
+    needs: tests
+    if: >-
+      ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (needs.tests.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.ohne_tests && needs.tests.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Wie veröffentlicht GitHub Pages?
+        id: art
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "typ=$(gh api repos/${{ github.repository }}/pages --jq .build_type || echo unbekannt)" >> "$GITHUB_OUTPUT"
+      - name: Hinweis, solange Pages noch direkt aus main veröffentlicht
+        if: steps.art.outputs.typ != 'workflow'
+        run: echo "::warning::GitHub Pages veröffentlicht noch direkt aus main, also ohne auf die Tests zu warten. Umstellen unter Settings → Pages → Source → GitHub Actions."
+      - uses: actions/checkout@v4
+        if: steps.art.outputs.typ == 'workflow'
+      - name: Nur die App-Dateien zusammenstellen (ohne Tests und Unterlagen)
+        if: steps.art.outputs.typ == 'workflow'
+        run: |
+          mkdir _site
+          cp -r index.html manifest.webmanifest sw.js .nojekyll css js assets vendor _site/
+      - uses: actions/configure-pages@v5
+        if: steps.art.outputs.typ == 'workflow'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.art.outputs.typ == 'workflow'
+        with:
+          path: _site
+      - id: deploy
+        if: steps.art.outputs.typ == 'workflow'
+        uses: actions/deploy-pages@v4

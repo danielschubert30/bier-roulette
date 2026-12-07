@@ -82,7 +82,9 @@ function normPlayer(p, i) {
   const guest = p.guest === true;   // Gast: kommt nur an Abenden aufs Rad, an denen er da ist
   return {
     id: String(p.id), name, color: HEX.test(p.color) ? p.color : PALETTE[i % PALETTE.length],
-    active: !guest && p.active !== false, guest
+    active: !guest && p.active !== false, guest,
+    // Gäste: seit wann im Kader (für das Aufräumen nach einer Saison ohne Anwesenheit, seit 1.14.0)
+    ...(isFinite(p.addedAt) && p.addedAt > 0 ? { addedAt: Number(p.addedAt) } : {})
   };
 }
 

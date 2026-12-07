@@ -1,12 +1,13 @@
 // Service Worker: macht die App offline-fähig (schlechtes Netz im Stadion).
 // Bei jeder Veröffentlichung VERSION hochzählen, damit Handys die neue Fassung laden.
-const VERSION = "v1.13.2";
+const VERSION = "v1.14.0";
 const CACHE = "bier-roulette-" + VERSION;
 const NAV_WAIT = 3000;   // so lange wartet der Start aufs Netz, dann kommt die gespeicherte Fassung
 const SHELL = [
   "./",
   "index.html",
   "css/style.css",
+  "css/fonts.css",
   "js/app.js",
   "js/wheel.js",
   "js/shootout.js",
@@ -14,6 +15,10 @@ const SHELL = [
   "js/content.js",
   "js/tipp.js",
   "js/sync.js",
+  "js/backup.js",
+  "js/stats.js",
+  "js/util.js",
+  "js/sound.js",
   "vendor/firebase/firebase-app.js",
   "vendor/firebase/firebase-auth.js",
   "vendor/firebase/firebase-firestore.js",
@@ -22,7 +27,23 @@ const SHELL = [
   "assets/icon-192.png",
   "assets/icon-512.png",
   "assets/icon-maskable-512.png",
-  "assets/apple-touch-icon.png"
+  "assets/apple-touch-icon.png",
+  "vendor/fonts/barlow-400-latin-ext.woff2",
+  "vendor/fonts/barlow-400-latin.woff2",
+  "vendor/fonts/barlow-500-latin-ext.woff2",
+  "vendor/fonts/barlow-500-latin.woff2",
+  "vendor/fonts/barlow-600-latin-ext.woff2",
+  "vendor/fonts/barlow-600-latin.woff2",
+  "vendor/fonts/barlow-700-latin-ext.woff2",
+  "vendor/fonts/barlow-700-latin.woff2",
+  "vendor/fonts/barlow-condensed-500-latin-ext.woff2",
+  "vendor/fonts/barlow-condensed-500-latin.woff2",
+  "vendor/fonts/barlow-condensed-600-latin-ext.woff2",
+  "vendor/fonts/barlow-condensed-600-latin.woff2",
+  "vendor/fonts/barlow-condensed-700-latin-ext.woff2",
+  "vendor/fonts/barlow-condensed-700-latin.woff2",
+  "vendor/fonts/big-shoulders-display-800-900-latin-ext.woff2",
+  "vendor/fonts/big-shoulders-display-800-900-latin.woff2"
 ];
 
 // GitHub Pages erlaubt dem Browser, jede Datei 10 Minuten zwischenzuspeichern. Deshalb wird hier immer beim Server
@@ -78,18 +99,6 @@ self.addEventListener("fetch", (event) => {
         throw e;
       }
     })());
-    return;
-  }
-
-  // Schriften von Google: einmal laden, dann aus dem Speicher
-  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
-    event.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-        return res;
-      }))
-    );
     return;
   }
 
