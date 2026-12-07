@@ -184,7 +184,7 @@ with sync_playwright() as p:
     log.append(f"Finale: A {vis(A, '#stageFinal')}, B {vis(B, '#stageFinal')}")
     ok("Finale auf beiden Handys", vis(A, '#stageFinal') and vis(B, '#stageFinal'))
     shots = 0
-    while vis(A, "#stageFinal") and shots < 14:
+    while vis(A, "#stageFinal") and shots < 40:   # Sudden Death kann lange dauern (bis 07.12.2026 bei 14 abgebrochen)
         if not A.locator("#goal.is-ready").count(): A.wait_for_timeout(300); continue
         A.locator('.goal-zone[data-aim="L"]').click(force=True); shots += 1
         A.wait_for_timeout(2400)
