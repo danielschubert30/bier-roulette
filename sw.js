@@ -19,6 +19,8 @@ const SHELL = [
   "js/stats.js",
   "js/util.js",
   "js/sound.js",
+  "js/trip.js",
+  "js/zug.js",
   "vendor/firebase/firebase-app.js",
   "vendor/firebase/firebase-auth.js",
   "vendor/firebase/firebase-firestore.js",

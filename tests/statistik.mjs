@@ -69,6 +69,9 @@ const comp = (o = {}) => ({ players, round: null, rounds: [], pending: [], debts
   t("Wer im Kader ist, ist kein früherer Spieler", ST.formerPlayer(c, "anton"), null);
   t("Zuletzt gesehen: Tipp am 20.11. ist das Neueste", ST.guestLastSeen(c, "gg"), at(20));
   t("Zuletzt gesehen: nie da", ST.guestLastSeen(c, "zz"), 0);
+  c.trip = { id: "t1", startedAt: at(25), endedAt: at(25, 90), members: { zz: at(25) }, beers: { b1: { id: "b1", pid: "gg", at: at(25, 30) } } };
+  t("Zugfahrt: Mitfahren zählt als da", ST.guestLastSeen(c, "zz"), at(25, 90));
+  t("Zugfahrt: Bier auf der Fahrt zählt als da", ST.guestLastSeen(c, "gg"), at(25, 30));
 }
 
 console.log(fails ? `${fails} FEHLER` : "Alle Prüfungen bestanden");

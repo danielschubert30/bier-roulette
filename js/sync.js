@@ -93,7 +93,7 @@ const DEVICE = (() => {
 
 /* ---------- Was geteilt wird ---------- */
 // Alles außer fertigen Runden, Tipp-Archiv und dem, was nur dieses Handy betrifft (z. B. gesehene Tipp-Auflösungen)
-export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "presenceLog", "tipp", "lastDone", "jokers", "evening"];
+export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "presenceLog", "tipp", "lastDone", "jokers", "evening", "trip"];
 export function sharedOf(comp) {
   const o = {};
   for (const k of SHARED) o[k] = comp[k] === undefined ? null : comp[k];
@@ -152,6 +152,7 @@ function mergeAt(path, b, l, r, st) {
   if (eq(r, b)) return l;
   if (eq(l, r)) return r;
   if (path === "tipp") return mergeTipp(b, l, r, st);
+  if (path === "trip") return mergeTrip(b, l, r, st);
   if (!ATOMIC.has(path) && isObj(l) && isObj(r)) {
     const bo = isObj(b) ? b : {};
     const out = {};
@@ -186,6 +187,20 @@ function mergeTipp(b, l, r, st) {
   const keys = [...Object.keys(r), ...Object.keys(l).filter((k) => !(k in r))];
   for (const k of keys) {
     const v = TIPP_EACH[k] ? mergeEach(bo[k], l[k], r[k], TIPP_EACH[k]) : mergeAt("tipp." + k, bo[k], l[k], r[k], st);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+// Zugfahrt (seit 1.14.0): Verschiedene Fahrten → die später gestartete gilt. Gleiche Fahrt: Feld für Feld; Biere, Tipps,
+// Antworten und Stationen stehen als Objekte mit eigener id und kommen so von allen Handys zusammen.
+function mergeTrip(b, l, r, st) {
+  if (!isObj(l) || !isObj(r)) return r;
+  if (l.id !== r.id) return (l.startedAt || 0) > (r.startedAt || 0) ? l : r;
+  const bo = isObj(b) && b.id === l.id ? b : {};
+  const out = {};
+  const keys = [...Object.keys(r), ...Object.keys(l).filter((k) => !(k in r))];
+  for (const k of keys) {
+    const v = mergeAt("trip." + k, bo[k], l[k], r[k], st);
     if (v !== undefined) out[k] = v;
   }
   return out;

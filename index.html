@@ -29,6 +29,10 @@
   <symbol id="i-cross" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
   <symbol id="i-joker" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.2l1.35 2.75 3.03.44-2.19 2.13.52 3.02L12 14.12l-2.71 1.42.52-3.02-2.19-2.13 3.03-.44z" fill="currentColor"/></symbol>
   <symbol id="i-wait" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12 7.4V12l3.2 2.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 10h13" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="13.6" r="1.3" fill="currentColor"/><circle cx="15" cy="13.6" r="1.3" fill="currentColor"/><path d="M8.5 17.5 6 21.5M15.5 17.5l2.5 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-quiz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.2 9.4a2.9 2.9 0 1 1 4.3 2.5c-1 .6-1.5 1.2-1.5 2.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-vote" viewBox="0 0 24 24"><circle cx="15.5" cy="7.5" r="3.4" fill="currentColor"/><path d="M9 21c0-3.9 2.9-6.6 6.5-6.6S22 17.1 22 21z" fill="currentColor"/><path d="M2 12h7.5M6.5 8.8 9.7 12l-3.2 3.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.3" cy="8.3" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="15.7" cy="15.7" r="1.6" fill="currentColor"/></symbol>
   <symbol id="i-team" viewBox="0 0 24 24"><circle cx="8.5" cy="8" r="3.4" fill="currentColor"/><path d="M2 20c0-3.6 2.9-6.2 6.5-6.2S15 16.4 15 20z" fill="currentColor"/><circle cx="17" cy="9" r="2.8" fill="currentColor" opacity=".7"/><path d="M15.6 14.2c3.5-.6 6.4 1.8 6.4 5.8h-5.3" fill="currentColor" opacity=".7"/></symbol>
 </svg>
 
@@ -127,6 +131,9 @@
       </div>
     </section>
 
+    <!-- Zugfahrt (Inhalt aus js/zug.js) -->
+    <section class="view view-page view-trip" id="view-trip" hidden aria-label="Zugfahrt"></section>
+
     <!-- Statistik -->
     <section class="view view-page" id="view-stats" hidden aria-labelledby="statsTitle">
       <h1 class="page-title" id="statsTitle">Statistik</h1>
@@ -205,6 +212,10 @@
 
       <h2 class="section-title">Einstellungen</h2>
       <div class="setting">
+        <p>Das bin ich<small id="meInfo"></small></p>
+        <button type="button" class="btn ghost" id="meBtn">Festlegen</button>
+      </div>
+      <div class="setting">
         <p>Ton<small>Klackern, Pfiff und Jubel</small></p>
         <label class="switch"><input type="checkbox" id="soundToggle"><span class="track"></span><span class="sr">Ton an oder aus</span></label>
       </div>
@@ -238,6 +249,7 @@
 
   <nav class="tabbar" aria-label="Bereiche">
     <button type="button" class="tab" data-tab="game" aria-current="page"><svg aria-hidden="true"><use href="#i-wheel"/></svg><span>Spiel</span></button>
+    <button type="button" class="tab" data-tab="trip"><svg aria-hidden="true"><use href="#i-train"/></svg><span>Zug</span><i class="tab-dot" id="tripDot" hidden></i></button>
     <button type="button" class="tab" data-tab="stats"><svg aria-hidden="true"><use href="#i-chart"/></svg><span>Statistik</span></button>
     <button type="button" class="tab" data-tab="squad"><svg aria-hidden="true"><use href="#i-team"/></svg><span>Kader</span></button>
   </nav>
@@ -340,6 +352,13 @@
     <input id="connectInput" type="text" inputmode="url" placeholder="Einladungslink einfügen" enterkeyhint="go" autocapitalize="off" spellcheck="false">
   </form>
   <div class="sheet-actions" id="groupSheetActions"></div>
+</section>
+<section class="sheet sheet-plain sheet-zug" id="zugSheet" hidden role="dialog" aria-modal="true" aria-labelledby="zugTitle">
+  <span class="sheet-label" id="zugLabel">Zugfahrt</span>
+  <h2 class="presence-title" id="zugTitle"></h2>
+  <p class="presence-note" id="zugNote"></p>
+  <div class="tipp-body" id="zugBody"></div>
+  <div class="sheet-actions" id="zugActions"></div>
 </section>
 <div class="loading" id="loading" hidden role="status">
   <div class="loading-box">

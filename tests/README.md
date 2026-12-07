@@ -12,7 +12,8 @@
 - `paten.py`: Paten für Ausgeschiedene und Tippkönig auf zwei Handys (mit nachgestellten Live-Daten; `W=360` für schmale Handys).
 - `gaeste.py`: Gäste, die 365 Tage nicht da waren, verschwinden aus dem Kader; Statistik bleibt; wieder eingetragen mit alter Kennung; von Hand löschen (1.14.0).
 - `sicherung.py`: Datensicherung herunterladen, automatische Kopie beim Zurücksetzen und Zurückholen, Einspielen mit PIN, falsche Datei; zwei Handys: A setzt zurück, B holt es mit seiner Kopie zurück (1.14.0).
-- `tippspiel.mjs`, `abgleich.mjs`, `rad.mjs`, `statistik.mjs`: Regeln ohne Browser, Start mit `node tests/…` (`statistik.mjs`: Saldo, Tabelle, Champion, Biertempo, frühere Spieler aus `js/stats.js`).
+- `zug.py`: Zugfahrt auf zwei Handys („Wer bist du?“, Biere gleichzeitig zählen, Quiz, Wer würde eher, Aussetzen, Verspätungs-Tipp, Mäxchen, Beenden; `W=360` für schmale Handys).
+- `tippspiel.mjs`, `abgleich.mjs`, `rad.mjs`, `statistik.mjs`, `zug.mjs`: Regeln ohne Browser, Start mit `node tests/…` (`statistik.mjs`: Saldo, Tabelle, Champion, Biertempo, frühere Spieler aus `js/stats.js`).
 - `pruefung.mjs`: vor jeder Veröffentlichung: Versionsnummern in `js/app.js` und `sw.js` gleich, jede Datei der App in der Offline-Liste von `sw.js`, keine fremden Server beim Start.
 - `fakefb/`: Ersatz für die Firebase-Bausteine. Die Test-Datenbank läuft im Testprogramm (`fakeserver.py`), die Handys sprechen über `window.__fb` mit ihr.
 

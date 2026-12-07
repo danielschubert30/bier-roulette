@@ -247,5 +247,9 @@ export function guestLastSeen(c, id) {
     for (const k of r.picks) if (k.id === id) bump(k.at);
   }
   for (const g of tipGames(c)) if (g.tips[id]) bump(g.tips[id].at || dayTs(g.day));
+  // Zugfahrt (js/trip.js): Mitfahren zählt als da, eine laufende Fahrt als heute
+  const tr = c.trip;
+  if (tr && tr.members && tr.members[id]) bump(tr.endedAt || Date.now());
+  if (tr && tr.beers) for (const b of Object.values(tr.beers)) if (b && b.pid === id) bump(b.at);
   return t;
 }
