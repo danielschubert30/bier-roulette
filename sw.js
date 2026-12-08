@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline-fähig (schlechtes Netz im Stadion).
 // Bei jeder Veröffentlichung VERSION hochzählen, damit Handys die neue Fassung laden.
-const VERSION = "v1.15.0";
+const VERSION = "v1.16.0";
 const CACHE = "bier-roulette-" + VERSION;
 const NAV_WAIT = 3000;   // so lange wartet der Start aufs Netz, dann kommt die gespeicherte Fassung
 const SHELL = [

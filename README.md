@@ -43,6 +43,12 @@ Wer holt das nächste Bier? Das Glücksrad für unsere FCA-Runde im Stadion.
 - Die App holt die Ergebnisse selbst aus dem Live-Ticker, mit ein paar Minuten Verzögerung (die Halbzeit-Frage erst in der Halbzeitpause, etwa 55 Minuten nach Anpfiff, wegen Nachspielzeit). Schneller geht es, wenn einer im Stadion das Ergebnis im Tippspiel antippt.
 - Bei jeder Auflösung zeigt die App, wer richtig lag. An den Namen stehen drei Punkte: grün richtig, rot daneben, leer noch offen.
 
+## Verlauf und Zurücknehmen
+
+- Statistik → „Verlauf“: Zugeklappt steht dran, wer zuletzt gezogen wurde, mit Datum und Uhrzeit. Aufgeklappt die letzten 10 Ereignisse mit Namen, z. B. wer gedreht oder zurückgenommen hat (sofern das Handy weiß, wem es gehört: Kader → Einstellungen → „Das bin ich“).
+- Aus Versehen mehrmals gedreht? Im Verlauf bei der ersten falschen Ziehung auf „Ab hier zurück“ tippen, dann noch einmal zur Bestätigung (und die Admin-PIN, falls festgelegt). Diese und alle späteren Ziehungen sind wieder im Topf, auf allen Handys. Geht nur in der laufenden Runde und nicht mehr, sobald im Finale geschossen wurde.
+- Alle Abschnitte der Statistik lassen sich mit Tippen auf die Überschrift auf- und zuklappen. Das Handy merkt sich das.
+
 ## Gäste und Kader
 
 - Bis zu 10 Stammspieler, dazu Gäste: Das Rad hat höchstens 12 Felder.

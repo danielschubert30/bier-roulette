@@ -1,5 +1,5 @@
 // FCA Bier-Roulette – Ablauf und Oberfläche.
-import { load, save, hasSaved, normComp, MAX_WHEEL, MAX_ON_WHEEL, MAX_ROSTER, MAX_COMPS, PALETTE, rand, uid, cleanName, cleanTitle, newCompetition } from "./store.js";
+import { load, save, hasSaved, normComp, LOG_MAX, MAX_WHEEL, MAX_ON_WHEEL, MAX_ROSTER, MAX_COMPS, PALETTE, rand, uid, cleanName, cleanTitle, newCompetition } from "./store.js";
 import * as SYNC from "./sync.js";
 import { createWheel, weightedIndex } from "./wheel.js";
 import * as TP from "./tipp.js";
@@ -11,7 +11,7 @@ import { pick, wait, shuffle, hash, clone, pctF, nf1, beerWord, dayStart, todayK
 import { createZug } from "./zug.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.15.0";
+const APP_VERSION = "1.16.0";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -57,7 +57,8 @@ const els = {
   groupSheetActions: $("groupSheetActions"), loading: $("loading"), loadingText: $("loadingText"), loadingBtn: $("loadingBtn"),
   zugSheet: $("zugSheet"), meInfo: $("meInfo"), meBtn: $("meBtn"),
   backupInfo: $("backupInfo"), backupBtn: $("backupBtn"), restoreBtn: $("restoreBtn"), snapshotBtn: $("snapshotBtn"), restoreInput: $("restoreInput"),
-  tippRow: $("tippRow"), tippInvite: $("tippInvite")
+  tippRow: $("tippRow"), tippInvite: $("tippInvite"),
+  history: $("history"), historyMeta: $("historyMeta"), debtsMeta: $("debtsMeta")
 };
 
 // Gemeinsame Runde? (Einladungslink mit ?g=… oder früher beigetreten). Sonst wie bisher nur auf diesem Handy.
@@ -468,6 +469,7 @@ function dropPick(rec) {
   r.picks.pop();
   r.undos = (r.undos || 0) + 1;
   if (rec.debtId) state.debts = state.debts.filter((d) => d.id !== rec.debtId);
+  logEvent("cancel", []);   // ohne Namen: wo das Rad gehalten hätte, bleibt offen
   persist();
   return true;
 }
@@ -700,6 +702,7 @@ function undoLast() {
   const k = r.picks.pop();
   r.undos = (r.undos || 0) + 1;   // bewusst zurückgenommen (für den Abgleich, siehe freshen in js/sync.js)
   if (k.debtId) state.debts = state.debts.filter((d) => d.id !== k.debtId);
+  logEvent("undo", [k.id]);
   persist();
   closeSheet();
   wheel.highlight(null);
@@ -1470,6 +1473,9 @@ function logPresence() {
 function kpi(label, value, sub, color) {
   const d = h("div", "kpi");
   const s = h("strong", null, value);
+  // Lange Werte (z. B. „3 gleichauf“, „Demharter M.“) kleiner, sonst bricht die schmale Kachel mitten im Wort um
+  const longest = Math.max(...String(value).split(/\s+/).map((w) => w.length));
+  if (longest > 6) s.classList.add("is-long");
   if (color) { d.style.setProperty("--c", color); s.style.color = "var(--c)"; }
   d.append(h("span", null, label), s, h("em", null, sub || " "));
   return d;
@@ -1541,11 +1547,22 @@ function renderStats() {
     els.table.append(t);
   }
 
+  renderHistory();
   renderTempo();
   renderTippKing();
   renderSaldo();
   renderDebtList();
   renderHonors();
+  fitKpis(views.stats);
+}
+// Lange Werte in den Kacheln so weit verkleinern, bis sie hineinpassen (nur wenn sichtbar, sonst lässt sich nicht messen)
+function fitKpis(root) {
+  root.querySelectorAll(".kpi strong.is-long").forEach((s) => {
+    if (!s.clientWidth) return;
+    let size = 19;
+    s.style.fontSize = size + "px";
+    while (s.scrollWidth > s.clientWidth + 1 && size > 12) s.style.fontSize = --size + "px";
+  });
 }
 /* Tippkönig: richtige Antworten im Tippspiel je Spieler (Zeitraum wie oben: Heute, Saison, Gesamt) */
 function renderJokers() {
@@ -1639,9 +1656,17 @@ function renderSaldo() {
     t.append(row);
   }
   els.saldo.append(t);
-  els.saldo.append(h("h3", "kicker", "Ausgleich"));
+  // Ausgleich zum Auf- und Zuklappen (Wunsch 08.12.2026); der Kopf sagt schon, wie viele Biere offen sind
+  const fold = h("details", "fold fold-sub");
+  fold.dataset.fold = "ausgleich";
+  const sum = h("summary");
+  const total = res.transfers.reduce((n, x) => n + x.n, 0);
+  sum.append(h("h3", "kicker", "Ausgleich"), h("span", "fold-meta", res.transfers.length ? `${total} ${beerWord(total)} offen` : "alles ausgeglichen"), icon("i-chev", "fold-chev"));
+  fold.append(sum);
+  setupFold(fold);
+  els.saldo.append(fold);
   if (!res.transfers.length) {
-    els.saldo.append(h("p", "empty", "Alles ausgeglichen. Keiner liegt ein ganzes Bier daneben."));
+    fold.append(h("p", "empty", "Alles ausgeglichen. Keiner liegt ein ganzes Bier daneben."));
     return;
   }
   const ul = h("ul", "transfers");
@@ -1653,11 +1678,12 @@ function renderSaldo() {
     li.append(a, document.createTextNode(" gibt "), b, document.createTextNode(" aus"), h("span", "amount", `${x.n} ${beerWord(x.n)}`));
     ul.append(li);
   }
-  els.saldo.append(ul);
+  fold.append(ul);
 }
 function renderDebtList() {
   els.debts.replaceChildren();
   const open = openDebts();
+  els.debtsMeta.textContent = open.length ? `${open.length} offen` : "keine";
   if (!open.length) {
     els.debts.append(h("p", "empty", "Keine offenen Bierschulden."));
     return;
@@ -1907,6 +1933,138 @@ function removePlayer(id) {
 /* ---------- Fenster ---------- */
 function syncBackdrop() {
   els.sheetBackdrop.hidden = ![els.sheet, els.presenceSheet, els.compSheet, els.pinSheet, els.tippSheet, els.revealSheet, els.groupSheet, els.zugSheet].some((x) => !x.hidden);
+}
+
+/* ---------- Aufklappen und Verlauf (seit 1.16.0, Wunsch 08.12.2026) ---------- */
+// Jedes Handy merkt sich, welche Abschnitte der Statistik auf- oder zugeklappt sind
+const FOLD_KEY = "fca-bier-roulette:fold";
+function foldState() {
+  try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "{}") || {}; } catch (e) { return {}; }
+}
+function setupFold(d) {
+  const k = d.dataset.fold;
+  const s = foldState();
+  if (k in s) d.open = !!s[k];
+  d.addEventListener("toggle", () => {
+    const st = foldState();
+    st[k] = d.open;
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(st)); } catch (e) { /* egal */ }
+  });
+}
+// Protokoll: was zurückgenommen wurde, wann und von welchem Handy (geteilt, für alle Handys sichtbar)
+function logEvent(kind, ids) {
+  const by = meId();
+  state.log = (state.log || []).concat({ id: uid("e"), at: Date.now(), kind, ids, ...(by ? { by } : {}) }).slice(-LOG_MAX);
+}
+const whenText = (ts) => {
+  const d = new Date(ts);
+  return d.toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "") + " " + d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + ", " + fmtTime(ts);
+};
+const HISTORY_N = 10;
+// Alle Ereignisse, neueste zuerst: Ziehungen, entschiedene Finals, eingelöste Schulden und das Protokoll
+function historyEvents() {
+  const ev = [];
+  for (const r of allRoundsAll()) {
+    r.picks.forEach((k, i) => ev.push({ type: "pick", at: k.at, r, k, i }));
+    if (r.final && r.final.winner && r.final.endedAt) ev.push({ type: "final", at: r.final.endedAt, r });
+  }
+  for (const d of state.debts) if (d.settledAt) ev.push({ type: "settle", at: d.settledAt, d });
+  for (const e of state.log || []) ev.push({ type: "log", at: e.at, e });
+  return ev.sort((a, b) => b.at - a.at);
+}
+function roundLabel(r) {
+  const n = state.rounds.findIndex((x) => x.id === r.id);
+  if (n >= 0) return `Runde ${n + 1}`;
+  if (state.round && state.round.id === r.id) return "laufende Runde";
+  return `offenes Finale vom ${fmtDay(r.startedAt).split(" ")[1]}`;
+}
+// Ziehungen der laufenden Runde lassen sich zurücknehmen, solange im Finale noch nicht geschossen wurde
+function canRollback(r) {
+  return !!state.round && r.id === state.round.id && !(r.final && (r.final.shots.length || r.final.winner))
+    && !ui.spinning && !ui.shooting && !ui.sheetFor && !ui.playingId && !ui.remoteBusy;
+}
+const byText = (id) => (id ? `von ${infoOf(id).name}` : "");
+function renderHistory() {
+  const box = els.history;
+  box.replaceChildren();
+  const ev = historyEvents();
+  const last = ev.find((x) => x.type === "pick");
+  els.historyMeta.textContent = last ? `Zuletzt: ${infoOf(last.k.id, last.r).name}, ${whenText(last.at)}` : "noch nichts";
+  if (!ev.length) { box.append(h("p", "empty", "Noch nichts passiert.")); return; }
+  const ul = h("ul", "hist");
+  for (const x of ev.slice(0, HISTORY_N)) {
+    const li = h("li");
+    const main = h("div", "hist-main");
+    const text = h("span", "hist-text");
+    const meta = [whenText(x.at)];
+    let color = "var(--chalk-4)";
+    if (x.type === "pick") {
+      const p = infoOf(x.k.id, x.r);
+      color = p.color;
+      text.append(h("b", null, p.name), document.createTextNode(x.k.free ? " ist durch: Gastsieg" : x.k.absent ? " gezogen, fehlte: Bierschuld" : " gezogen"));
+      meta.push(roundLabel(x.r));
+      if (x.k.by) meta.push(`gedreht ${byText(x.k.by)}`);
+    } else if (x.type === "final") {
+      const f = x.r.final, w = infoOf(f.winner, x.r), l = infoOf(f.loser, x.r);
+      color = w.color;
+      text.append(h("b", null, w.name), document.createTextNode(f.forfeit ? ` ist Champion, ${l.name} verliert kampflos` : ` ist Champion, ${l.name} holt das letzte Bier`));
+      meta.push(roundLabel(x.r));
+    } else if (x.type === "settle") {
+      const p = infoOf(x.d.playerId);
+      color = p.color;
+      text.append(h("b", null, p.name), document.createTextNode(` löst die Bierschuld ein` + (x.d.beers ? ` (${x.d.beers} ${beerWord(x.d.beers)})` : "")));
+    } else {
+      const e = x.e, names = e.ids.map((id) => infoOf(id).name);
+      li.classList.add("is-log");
+      const t = {
+        undo: `Zurückgenommen: ${names.join(", ")} wieder im Topf`,
+        rollback: `${names.length} Ziehungen zurückgenommen: ${names.join(", ")}`,
+        joker: `Joker: ${names.join(", ")} bleibt im Topf`,
+        cancel: "Dreh abgebrochen",
+        abort: names.length ? `Runde abgebrochen (${names.length} ${names.length === 1 ? "Ziehung" : "Ziehungen"})` : "Runde abgebrochen",
+        reset: "Statistik zurückgesetzt"
+      }[e.kind];
+      text.append(document.createTextNode(t));
+      if (e.by) meta.push(byText(e.by));
+    }
+    const dot = h("span", "dot");
+    dot.style.setProperty("--c", color);
+    main.append(text, h("span", "hist-meta", meta.join(" · ")));
+    li.append(dot, main);
+    if (x.type === "pick" && canRollback(x.r)) {
+      const n = x.r.picks.length - x.i;
+      const key = "rb:" + x.r.id + ":" + x.i;
+      const armed = ui.armed === key;
+      li.append(btn("mini-btn ghost" + (armed ? " is-armed" : ""), armed ? (n === 1 ? "Zurücknehmen?" : `${n} zurücknehmen?`) : "Ab hier zurück", () => {
+        if (ui.armed !== key) { arm(key); renderHistory(); return; }
+        disarm();
+        requireAdmin("Zurücknehmen", () => rollbackTo(x.r.id, x.k));
+      }));
+    } else {
+      li.append(h("span"));
+    }
+    ul.append(li);
+  }
+  box.append(ul, h("p", "caption", `Die letzten ${HISTORY_N} Ereignisse für alle Handys. „Ab hier zurück“ nimmt diese und alle späteren Ziehungen der laufenden Runde zurück (mit Admin-PIN, falls festgelegt). Geht nicht mehr, sobald im Finale geschossen wurde.`));
+}
+// Mehrere Ziehungen auf einmal zurücknehmen: ab der gewählten Ziehung bis zur letzten (Wunsch 08.12.2026).
+// Gesucht wird die Ziehung selbst (Spieler und Zeit), nicht ihre Stelle: Während die PIN abgefragt wird, kann ein anderes Handy weitergedreht haben.
+function rollbackTo(roundId, pk) {
+  const r = state.round;
+  const i = r && r.id === roundId ? r.picks.findIndex((k) => k.id === pk.id && k.at === pk.at) : -1;
+  if (i < 0 || !canRollback(r)) { toast("Das geht gerade nicht mehr."); renderAll(false); return; }
+  const gone = r.picks.slice(i);
+  if (r.final) { r.final = null; ui.finalLine = null; }
+  r.picks = r.picks.slice(0, i);
+  r.undos = (r.undos || 0) + 1;   // bewusst zurückgenommen (siehe freshen in js/sync.js)
+  const debtIds = new Set(gone.map((k) => k.debtId).filter(Boolean));
+  if (debtIds.size) state.debts = state.debts.filter((d) => !debtIds.has(d.id));
+  logEvent(gone.length === 1 ? "undo" : "rollback", gone.map((k) => k.id));
+  persist();
+  wheel.highlight(null);
+  const names = gone.map((k) => infoOf(k.id, r).name);
+  toast(gone.length === 1 ? `${names[0]} ist wieder im Topf.` : `${gone.length} Ziehungen zurückgenommen: ${names.join(", ")} sind wieder im Topf.`);
+  renderAll(true);
 }
 
 /* ---------- Biertempo ---------- */
@@ -2318,6 +2476,7 @@ function useJoker() {
   r.undos = (r.undos || 0) + 1;
   j.usedAt = Date.now();
   j.roundId = r.id;
+  logEvent("joker", [pid]);
   persist();
   const name = infoOf(pid, r).name;
   closeSheet();
@@ -3716,6 +3875,7 @@ els.abortBtn.addEventListener("click", () => {
   requireAdmin("Runde abbrechen", abortRound);
 });
 function abortRound() {
+  if (state.round) logEvent("abort", state.round.picks.map((k) => k.id));
   if (state.round) state.debts = state.debts.filter((d) => d.roundId !== state.round.id || d.settledAt);
   state.round = null;
   ui.finalLine = null;
@@ -3731,6 +3891,7 @@ els.resetBtn.addEventListener("click", () => {
 });
 function resetStats() {
   snapshot(`vor dem Zurücksetzen von „${state.name}“`);
+  logEvent("reset", []);
   if (GROUP) SYNC.clearHistory(state.id);
   state.rounds = [];
   state.lastDone = null;
@@ -3761,6 +3922,7 @@ els.vibeToggle.addEventListener("change", () => {
 });
 
 /* ---------- Start ---------- */
+document.querySelectorAll("details.fold[data-fold]").forEach(setupFold);
 els.version.textContent = APP_VERSION;
 persist(true); // ältere Speicherstände gleich im neuen Format sichern
 if (state.round && state.round.final && state.round.final.winner && !state.rounds.some((r) => r.id === state.round.id)) {

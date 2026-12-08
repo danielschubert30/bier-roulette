@@ -68,6 +68,7 @@ export function newCompetition(name, fca, players) {
     evening: null,        // {day, mode: spin|tipp}: heute saufen oder nur tippen (von Hand gesetzt)
     tippArchive: [],      // frühere Tippspiele mit Tipps (für eine spätere Statistik)
     trip: null,           // Zugfahrt (siehe js/trip.js, seit 1.14.0)
+    log: [],              // Protokoll für den Verlauf: Rückgängig, Zurücknehmen, Joker, Abbrechen (seit 1.16.0)
     lastDone: null        // zuletzt entschiedenes Finale (damit andere Handys es live mitsehen)
   };
 }
@@ -103,7 +104,7 @@ export function normRound(r) {
       beers: posInt(k.beers), debtId: ID.test(String(k.debtId || "")) ? String(k.debtId) : null,
       // free = letzter Gast in der Gastrunde: ist durch, holt kein Bier (Gastsieg, seit 1.13.0)
       ...(k.free === true ? { free: true } : {}),
-      // by = wer am Handy „Saufen?“ gedrückt hat (Besitzer des Handys, „Das bin ich“; seit 1.15.0, nur gespeichert, nicht angezeigt)
+      // by = wer am Handy „Saufen?“ gedrückt hat (Besitzer des Handys, „Das bin ich“; seit 1.15.0, angezeigt nur im Verlauf der Statistik seit 1.16.0)
       ...(ID.test(String(k.by || "")) ? { by: String(k.by) } : {})
     }));
   let final = null;
@@ -136,6 +137,15 @@ function normJoker(j) {
     season: n(j.season) || 0, block: Math.max(0, Math.floor(Number(j.block) || 0)), right: Math.max(0, Math.floor(Number(j.right) || 0)),
     wonAt: n(j.wonAt) || 0, usedAt: n(j.usedAt), roundId: ID.test(String(j.roundId || "")) ? String(j.roundId) : null
   };
+}
+// Protokoll (Verlauf in der Statistik, seit 1.16.0): was zurückgenommen wurde, wann und von wem.
+// Ziehungen und Finals stehen ohnehin in den Runden; hier steht nur, was dort sonst spurlos verschwinden würde.
+export const LOG_MAX = 60;
+const LOG_KINDS = new Set(["undo", "rollback", "joker", "cancel", "abort", "reset"]);
+function normLogEntry(e) {
+  if (!e || !ID.test(String(e.id || "")) || !LOG_KINDS.has(e.kind) || !isFinite(e.at) || e.at <= 0) return null;
+  const ids = (Array.isArray(e.ids) ? e.ids : []).filter((x) => ID.test(String(x))).map(String).slice(0, 12);
+  return { id: String(e.id), at: Number(e.at), kind: e.kind, ids, ...(ID.test(String(e.by || "")) ? { by: String(e.by) } : {}) };
 }
 function posInt(v) {
   const n = Math.round(Number(v));
@@ -186,6 +196,9 @@ export function normComp(raw, fallbackName, fallbackFca) {
   c.jokers = (Array.isArray(raw.jokers) ? raw.jokers : []).map(normJoker).filter((j) => j && !jseen.has(j.id) && jseen.add(j.id)).slice(-100);
   c.tippArchive = (Array.isArray(raw.tippArchive) ? raw.tippArchive : []).map(normGame).filter(Boolean).slice(-60);
   c.trip = normTrip(raw.trip);
+  const lseen = new Set();
+  c.log = (Array.isArray(raw.log) ? raw.log : []).map(normLogEntry).filter((e) => e && !lseen.has(e.id) && lseen.add(e.id))
+    .sort((a, b) => a.at - b.at).slice(-LOG_MAX);
   const done = normRound(raw.lastDone);
   c.lastDone = done && done.final && done.final.winner ? done : null;
   return c;

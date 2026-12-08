@@ -141,6 +141,10 @@
     <section class="view view-page" id="view-stats" hidden aria-labelledby="statsTitle">
       <h1 class="page-title" id="statsTitle">Statistik</h1>
       <div class="champ-card" id="champCard"></div>
+      <details class="fold" data-fold="history" id="historyFold">
+        <summary><h2 class="section-title">Verlauf</h2><span class="fold-meta" id="historyMeta"></span><svg class="fold-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+        <div id="history"></div>
+      </details>
       <div class="seg" role="group" aria-label="Zeitraum">
         <button type="button" id="rangeToday" aria-pressed="true" title="Seit 6 Uhr früh">Heute</button>
         <button type="button" id="rangeSeason" aria-pressed="false" title="Juli bis Juni">Saison</button>
@@ -150,27 +154,34 @@
       <div id="table"></div>
       <p class="caption">Geholt: wie oft jemand dran war, Bierschulden und verlorene Finals eingerechnet. Titel: gewonnene Finals.</p>
 
-      <h2 class="section-title">Biertempo</h2>
-      <div id="tempo"></div>
+      <details class="fold" data-fold="tempo" open>
+        <summary><h2 class="section-title">Biertempo</h2><svg class="fold-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+        <div id="tempo"></div>
+      </details>
 
       <div id="tippKingBox" hidden>
-        <h2 class="section-title">Tippkönig</h2>
-        <div id="tippKing"></div>
-        <div class="joker-box" id="jokerBox"></div>
+        <details class="fold" data-fold="king" open>
+          <summary><h2 class="section-title">Tippkönig</h2><svg class="fold-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+          <div id="tippKing"></div>
+          <div class="joker-box" id="jokerBox"></div>
+        </details>
       </div>
 
-      <div class="section-head">
-        <h2 class="section-title">Bier-Saldo</h2>
-        <span class="section-meta" id="seasonMeta"></span>
-      </div>
-      <div class="seg seg-sm seg-scroll" id="seasonSeg" role="group" aria-label="Saison" hidden></div>
-      <div id="saldo"></div>
+      <details class="fold" data-fold="saldo" open>
+        <summary><h2 class="section-title">Bier-Saldo</h2><span class="section-meta fold-meta" id="seasonMeta"></span><svg class="fold-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+        <div class="seg seg-sm seg-scroll" id="seasonSeg" role="group" aria-label="Saison" hidden></div>
+        <div id="saldo"></div>
+      </details>
 
-      <h2 class="section-title">Offene Bierschulden</h2>
-      <div id="debts"></div>
+      <details class="fold" data-fold="debts" open>
+        <summary><h2 class="section-title">Offene Bierschulden</h2><span class="fold-meta" id="debtsMeta"></span><svg class="fold-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+        <div id="debts"></div>
+      </details>
 
-      <h2 class="section-title">Ehrentafel</h2>
-      <div id="honors"></div>
+      <details class="fold" data-fold="honors" open>
+        <summary><h2 class="section-title">Ehrentafel</h2><svg class="fold-chev" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+        <div id="honors"></div>
+      </details>
     </section>
 
     <!-- Kader -->

@@ -93,7 +93,7 @@ const DEVICE = (() => {
 
 /* ---------- Was geteilt wird ---------- */
 // Alles außer fertigen Runden, Tipp-Archiv und dem, was nur dieses Handy betrifft (z. B. gesehene Tipp-Auflösungen)
-export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "presenceLog", "tipp", "lastDone", "jokers", "evening", "trip"];
+export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "presenceLog", "tipp", "lastDone", "jokers", "evening", "trip", "log"];
 export function sharedOf(comp) {
   const o = {};
   for (const k of SHARED) o[k] = comp[k] === undefined ? null : comp[k];
@@ -119,7 +119,7 @@ const CRIT = new Set(["round", "round.id", "round.picks", "round.final", "pendin
 // Diese Stellen werden als Ganzes verglichen, nicht Feld für Feld
 const ATOMIC = new Set(["round.picks", "round.final", "pending", "presence", "lastDone"]);
 // Listen mit eindeutiger id: Einträge werden einzeln zusammengeführt
-const BYID = new Set(["players", "debts", "round.pot", "jokers"]);
+const BYID = new Set(["players", "debts", "round.pot", "jokers", "log"]);   // log: Protokoll für den Verlauf (seit 1.16.0)
 
 // Veralteter eigener Stand: Fehlen hier Ziehungen oder Schüsse, die im Ausgangsstand schon waren, ohne dass hier etwas
 // zurückgenommen wurde (Rückgängig und Joker zählen round.undos hoch), dann ist der eigene Stand nur alt und kein Rückgängig.

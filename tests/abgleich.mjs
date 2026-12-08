@@ -79,5 +79,13 @@ t("Archiv vereint: alle Tipps und Ergebnisse", [Object.keys(u.tips).sort(), Obje
   const bd = clone(b9); bd.lastDone = { id: "r1", winner: "p1" }; bd.round = { id: "r2", pot: b9.round.pot, picks: [], final: null };
   t("Runde dort schon entschieden, hier noch offen: entschieden gilt", freshen(bd, clone(b9)).round.id, "r2");
 }
+// --- Verlauf (1.16.0): Einträge von zwei Handys bleiben beide ---
+{
+  const bl = clone(base); bl.log = [{ id: "e1", at: 1, kind: "undo", ids: ["p1"] }];
+  l = clone(bl); r = clone(bl);
+  l.log.push({ id: "e2", at: 5, kind: "rollback", ids: ["p2", "p3"], by: "p1" });
+  r.log.push({ id: "e3", at: 6, kind: "joker", ids: ["p2"], by: "p2" });
+  m = merge3(bl, l, r); t("Verlauf: zwei neue Einträge gleichzeitig", [m.conflict, m.value.log.map((x) => x.id).sort()], [false, ["e1", "e2", "e3"]]);
+}
 console.log(fails ? `${fails} FEHLER` : "Alle Prüfungen bestanden");
 process.exitCode = fails ? 1 : 0;

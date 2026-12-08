@@ -1,6 +1,6 @@
 # Anforderungen – FCA Bier-Roulette
 
-Stand: 07.12.2026 · Auftraggeber: Daniel · Einsatz: im Stadion während FCA-Spielen, am Handy
+Stand: 08.12.2026 · Auftraggeber: Daniel · Einsatz: im Stadion während FCA-Spielen, am Handy
 
 Legende: `[x]` umgesetzt · `[ ]` offen
 
@@ -88,7 +88,11 @@ Legende: `[x]` umgesetzt · `[ ]` offen
 - [x] **E5 Ausgleichsliste:** „X gibt Y n Bier aus“, auf ganze Biere gerundet, für die gewählte Saison.
 - [x] **E6 Offene Bierschulden** mit Datum und Grund, einlösbar auch in der Statistik.
 - [x] **E7 Biertempo:** Heute: Anzahl Biere, Ø Takt, Bestzeit, Zeitleiste in Spielerfarben. Saison: schnellstes Bier, längste Durststrecke, Ø Takt. Gezählt wird nur am selben Abend.
-- [x] **E8 Wer hat gedreht** (1.15.0, Daniel, 07.12.2026): Jede Ziehung merkt sich still, wer am Handy „Saufen?“ gedrückt hat (nur auf Handys, die wissen, wem sie gehören). Angezeigt wird das nirgends: Die Statistik „Am Rad“ hat Daniel am selben Abend wieder abbestellt („das mag ich nicht“). Beim Drehen wird deshalb auch nicht nach dem Namen gefragt.
+- [x] **E8 Wer hat gedreht** (1.15.0, Daniel, 07.12.2026): Jede Ziehung merkt sich, wer am Handy „Saufen?“ gedrückt hat (nur auf Handys, die wissen, wem sie gehören). Die Statistik „Am Rad“ (wer wie oft gedreht hat) hat Daniel am selben Abend wieder abbestellt („das mag ich nicht“). Seit 1.16.0 steht der Name nur im Verlauf (E9) bei der einzelnen Ziehung („gedreht von …“). Beim Drehen wird nicht nach dem Namen gefragt.
+- [x] **E9 Verlauf** (1.16.0, Daniel, 08.12.2026): Aufklappbarer Abschnitt oben in der Statistik. Zugeklappt steht dran, wer zuletzt gezogen wurde, mit Datum und Uhrzeit („Zuletzt: Flo, Mo 07.12., 22:09“). Aufgeklappt die letzten 10 Ereignisse für alle Handys: Ziehungen (mit Runde und „gedreht von …“), entschiedene Finals, eingelöste Bierschulden, Rückgängig, Zurücknehmen, Joker, abgebrochene Drehs und Runden, Zurücksetzen – jeweils mit wer, soweit das Handy seinen Besitzer kennt. Anlass: Am 07.12.2026 um 22:09 wurde Flo gezogen und niemand wusste mehr, warum (die Sicherung zeigte: ein normaler Tipp auf „Saufen?“, der eine neue Runde begann, weil das Finale verschoben war).
+- [x] **E10 Ab hier zurück** (1.16.0, Daniel, 08.12.2026): Im Verlauf hat jede Ziehung der laufenden Runde den Knopf „Ab hier zurück“. Er nimmt diese und alle späteren Ziehungen auf einmal zurück (z. B. fünf versehentliche Drehs), samt der dabei entstandenen Bierschulden; zweimal tippen („3 zurücknehmen?“), mit Admin-PIN, falls festgelegt. Gilt auf allen Handys und steht danach selbst im Verlauf. Nicht mehr möglich, sobald im Finale geschossen wurde, und nicht für abgeschlossene Runden. Ein angesetztes, noch nicht begonnenes Finale wird dabei aufgehoben, das Rad geht weiter.
+- [x] **E11 Auf- und zuklappen** (1.16.0, Daniel, 08.12.2026): Alle Abschnitte der Statistik (Verlauf, Biertempo, Tippkönig, Bier-Saldo, Offene Bierschulden, Ehrentafel) lassen sich auf- und zuklappen, der Ausgleich beim Bier-Saldo extra. Jedes Handy merkt sich, was offen ist. Anfangs zu: Verlauf und Ausgleich; der Rest offen wie bisher. Zugeklappt steht eine Kurzinfo dran (z. B. „3 offen“, „5 Biere offen“).
+- [x] **E12 Kacheln** (1.16.0): Lange Werte in den Kacheln oben (z. B. „Demharter M.“, „3 gleichauf“) werden kleiner geschrieben, bis sie passen, statt mitten im Wort umzubrechen.
 
 ## F – Tippspiel (beauftragt 08.11.2026)
 
