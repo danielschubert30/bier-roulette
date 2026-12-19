@@ -1,5 +1,6 @@
 # Gäste aufräumen (Daniel, 07.12.2026): Wer als Gast eine Saison lang (365 Tage) nicht da war, verschwindet aus dem Kader.
 # Die Statistik bleibt; wird er wieder eingetragen, bekommt er seine alte Kennung zurück. Von Hand löschen geht weiterhin.
+# Seit 1.17.0: Stammspieler lassen sich wieder zum Gast machen (zweimal „Gast“ tippen).
 # Start: im Projektordner "python3 -m http.server 8080", dann "python3 tests/gaeste.py" (W=360 für schmale Handys).
 import json, os, sys, time
 from datetime import date, timedelta
@@ -76,6 +77,28 @@ with sync_playwright() as p:
     # Am selben Tag nicht noch einmal: neu eingetragener Hansi bleibt (wurde gerade eben hinzugefügt)
     pg.reload(); pg.wait_for_timeout(900)
     check("Neu eingetragener Gast bleibt nach dem Neustart", "galt" in [x["id"] for x in saved()["players"]])
+
+    # Stammspieler wieder zum Gast machen (1.17.0, Wunsch 19.12.2026: Gäste aus Versehen aufgenommen)
+    pg.click('.tab[data-tab="squad"]'); pg.wait_for_timeout(200)
+    pg.locator("#guestRoster li", has_text="Paul").locator(".mini-btn", has_text="Aufnehmen").click(); pg.wait_for_timeout(400)
+    paul = next(x for x in saved()["players"] if x["id"] == "gohne")
+    check("Aufnehmen: Paul ist Stammspieler", not paul["guest"], json.dumps(paul))
+    down = pg.locator("#roster li", has_text="Paul").locator(".player-down")
+    down.click(); pg.wait_for_timeout(150)
+    check("Erstes Tippen fragt nach („Gast?“)", txt(pg, "#roster li.has-down .player-down.is-armed") == "Gast?" and not next(x for x in saved()["players"] if x["id"] == "gohne")["guest"])
+    pg.screenshot(path=os.path.join(os.environ.get("TMPDIR", "/tmp"), "gaeste-kader.png"))
+    down.click(); pg.wait_for_timeout(400)
+    paul = next(x for x in saved()["players"] if x["id"] == "gohne")
+    check("Zweites Tippen: Paul ist wieder Gast, gleiche Kennung, ab heute gezählt", paul["guest"] and not paul["active"] and abs(paul.get("addedAt", 0) - time.time() * 1000) < 120000, json.dumps(paul))
+    check("Paul steht bei den Gästen", pg.locator("#guestRoster li", has_text="Paul").count() == 1 and pg.locator("#roster li", has_text="Paul").count() == 0)
+    em = pg.locator("#roster li", has_text="Emilio").locator(".player-down")
+    em.click(); pg.wait_for_timeout(150); em.click(); pg.wait_for_timeout(400)
+    c = saved()
+    emi = next(x for x in c["players"] if x["id"] == "p4")
+    check("Emilio (in der laufenden Runde, heute nicht eingetragen) wird Gast und verlässt die Runde ohne Schuld",
+          emi["guest"] and "p4" not in [x["id"] for x in c["round"]["pot"]] and not c["debts"] and "ohne Bierschuld" in txt(pg, "#toast"), txt(pg, "#toast"))
+    sizes = pg.evaluate("""[...document.querySelectorAll('#roster button')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().height)).filter(h => h < 44)""")
+    check("Knöpfe im Kader mindestens 44 px hoch", not sizes, str(sizes))
     check("Kein waagrechtes Überlaufen", not pg.evaluate("document.documentElement.scrollWidth > window.innerWidth"))
     check("Keine Seitenfehler", not errors, "; ".join(errors[:3]))
     b.close()

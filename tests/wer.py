@@ -89,7 +89,7 @@ with sync_playwright() as p:
     # 1) Erstes Tippspiel: Frage „Wer bist du?“, danach eigener Name oben mit „Du“
     A.click("#tippBar"); A.wait_for_timeout(400)
     check("Erstes Tippspiel fragt „Wer bist du?“", vis(A, "#zugSheet") and txt(A, "#zugTitle") == "Wer bist du?" and txt(A, "#zugLabel") == "Tippspiel", txt(A, "#zugLabel"))
-    check("Frage bietet „herumgereicht“ an", A.locator("#zugBody .tipp-who", has_text="herumgereicht").count() == 1)
+    check("Frage bietet „nur zuschauen“ an", A.locator("#zugBody .tipp-who", has_text="nur zuschauen").count() == 1)
     who_pick(A, "Betzmeister")
     first = A.locator("#tippBody .tipp-person").first.inner_text().replace("\n", " ") if vis(A, "#tippSheet") else ""
     check("Danach Tippspiel mit eigenem Namen oben („Du“)", "BETZMEISTER" in first.upper() and "Du" in first, first)
@@ -131,13 +131,19 @@ with sync_playwright() as p:
     check("A: Ziehung mit „gedreht von Betzmeister“ gespeichert", server_picks(code)[-1].get("by") == "p1", json.dumps(server_picks(code)[-1]))
     close_sheet(A); B.wait_for_timeout(1500); close_sheet(B)
 
-    # 3) Herumgereichtes Handy: beim Tippspiel „Niemand“ wählen, danach keine Frage mehr
+    # 3) Handy ohne Besitzer: beim Tippspiel „Niemand, nur zuschauen“ wählen, danach keine Frage mehr
     ctxC, C = phone(b, "C")
     C.goto(f"{URL}?g={code}"); C.wait_for_selector("#loading", state="hidden", timeout=10000); C.wait_for_timeout(900)
     C.click("#tippBar"); C.wait_for_timeout(400)
-    C.locator("#zugBody .tipp-who", has_text="herumgereicht").click(); C.wait_for_timeout(600)
+    tags = C.locator("#zugBody .tipp-person", has_text="Betzmeister").inner_text().replace("\n", " ")
+    check("„Wer bist du?“: Betzmeister und Cousin haben ein anderes Handy", "anderes Handy" in tags and "anderes Handy" in C.locator("#zugBody .tipp-person", has_text="Cousin").inner_text(), tags)
+    C.locator("#zugBody .tipp-who", has_text="nur zuschauen").click(); C.wait_for_timeout(600)
     first = C.locator("#tippBody .tipp-person").first.inner_text() if vis(C, "#tippSheet") else ""
-    check("Herumgereicht: Tippspiel ohne „Du“", vis(C, "#tippSheet") and "Du" not in first, first.replace("\n", " "))
+    check("Nur zuschauen: Tippspiel ohne „Du“", vis(C, "#tippSheet") and "Du" not in first, first.replace("\n", " "))
+    cousin = C.locator("#tippBody .tipp-person", has_text="Cousin")
+    demi = C.locator("#tippBody .tipp-person", has_text="Demharter")
+    check("Cousin (eigenes Handy, noch kein Tipp): „fehlt noch“ statt „Tippen“, Demharter (ohne Handy): „Tippen“",
+          "fehlt noch" in cousin.inner_text() and "is-other" in (cousin.get_attribute("class") or "") and "Tippen" in demi.inner_text(), cousin.inner_text().replace("\n", " ") + " | " + demi.inner_text().replace("\n", " "))
     C.click("#tippActions .sheet-next"); C.wait_for_timeout(300)
     C.click("#tippBar"); C.wait_for_timeout(300)
     check("Herumgereicht: keine zweite Frage", not vis(C, "#zugSheet"))

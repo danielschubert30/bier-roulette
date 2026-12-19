@@ -69,6 +69,7 @@ export function newCompetition(name, fca, players) {
     tippArchive: [],      // frühere Tippspiele mit Tipps (für eine spätere Statistik)
     trip: null,           // Zugfahrt (siehe js/trip.js, seit 1.14.0)
     log: [],              // Protokoll für den Verlauf: Rückgängig, Zurücknehmen, Joker, Abbrechen (seit 1.16.0)
+    phones: {},           // welches Handy wem gehört: {Spieler: {dev, at}} (seit 1.17.0, nur eigene Eingaben, js/zug.js)
     lastDone: null        // zuletzt entschiedenes Finale (damit andere Handys es live mitsehen)
   };
 }
@@ -201,6 +202,12 @@ export function normComp(raw, fallbackName, fallbackFca) {
     .sort((a, b) => a.at - b.at).slice(-LOG_MAX);
   const done = normRound(raw.lastDone);
   c.lastDone = done && done.final && done.final.winner ? done : null;
+  c.phones = {};
+  if (raw.phones && typeof raw.phones === "object" && !Array.isArray(raw.phones)) {
+    for (const [pid, x] of Object.entries(raw.phones)) {
+      if (ID.test(pid) && x && ID.test(String(x.dev || "")) && isFinite(x.at) && x.at > 0) c.phones[pid] = { dev: String(x.dev), at: Number(x.at) };
+    }
+  }
   return c;
 }
 

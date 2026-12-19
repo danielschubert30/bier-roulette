@@ -11,7 +11,7 @@ import { pick, wait, shuffle, hash, clone, pctF, nf1, beerWord, dayStart, todayK
 import { createZug } from "./zug.js";
 import { SPIN_QUIPS, RESULT_QUIPS, FINAL_INTROS, CHAMPION_QUIPS, SHOT_TEXT, FCA_FACTS, TEMPO_QUIPS } from "./content.js";
 
-const APP_VERSION = "1.16.0";
+const APP_VERSION = "1.17.0";
 SYNC.setAppVersion(APP_VERSION);
 const NS = "http://www.w3.org/2000/svg";
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -322,6 +322,7 @@ async function keepAwake() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   if (wantAwake) keepAwake();
+  zug.touchMe();    // eigenes Handy im gemeinsamen Stand frisch halten (seit 1.17.0)
   renderAll(false); // neuer Abend? Dann fragt die App wieder nach der Anwesenheit
   pollLive(true);   // Tippspiel: gleich den aktuellen Stand holen
   catchUp();
@@ -1270,6 +1271,11 @@ async function shareText(text) {
 }
 // Tippspiel-Fenster direkt mit dem Formular für diesen Spieler öffnen
 function tipFor(pid) {
+  const p = state.players.find((x) => x.id === pid);
+  if (meId() !== pid && zug.ownPhone(pid)) { zug.actFor(pid, `Für ${p ? p.name : "andere"} tippen`, () => tipFor2(pid)); return; }
+  tipFor2(pid);
+}
+function tipFor2(pid) {
   openTipp();
   if (els.tippSheet.hidden) return;
   ui.tipFor = pid;
@@ -1347,10 +1353,12 @@ function renderTippOnly() {
       const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : "") + (p.id === me ? " is-me" : ""));
       b.type = "button";
       b.style.setProperty("--c", p.color);
+      const other = p.id !== me && zug.ownPhone(p.id);
+      if (other && !done) b.classList.add("is-other");
       const st = h("span", "tipp-state");
       if (waiting) st.append(icon("i-wait"), document.createTextNode("nicht gesendet"));
       else if (done) st.append(icon("i-check"), document.createTextNode("getippt"));
-      else st.textContent = "Tippen";
+      else st.textContent = other ? "fehlt noch" : "Tippen";
       const nm = h("span", "player-name", p.name);
       const tags = [p.id === me ? "Du" : "", p.guest ? "Gast" : ""].filter(Boolean);
       if (tags.length) nm.append(h("small", "player-meta", tags.join(" · ")));
@@ -1780,7 +1788,17 @@ function renderSquad() {
     cb.checked = p.active;
     cb.addEventListener("change", () => toggleActive(p.id, cb.checked));
     sw.append(cb, h("span", "track"), h("span", "sr", `${p.name} spielt mit`));
-    li.append(h("span", "dot"), nameCell(p), sw, removeBtn(p));
+    // Zurück zum Gast (Wunsch 19.12.2026: Gäste aus Versehen aufgenommen), zweimal tippen
+    const gKey = "toguest:" + p.id;
+    const down = btn("mini-btn ghost player-down" + (ui.armed === gKey ? " is-armed" : ""), ui.armed === gKey ? "Gast?" : "Gast", () => {
+      if (ui.armed !== gKey) { arm(gKey); renderSquad(); return; }
+      disarm();
+      demotePlayer(p.id);
+    });
+    down.title = "Zum Gast machen";
+    down.setAttribute("aria-label", ui.armed === gKey ? `${p.name} wirklich zum Gast machen` : `${p.name} zum Gast machen`);
+    li.classList.add("has-down");
+    li.append(h("span", "dot"), nameCell(p), down, sw, removeBtn(p));
     els.roster.append(li);
   }
   if (!state.players.some((x) => !x.guest)) els.roster.append(h("li", "empty", "Noch keine Stammspieler."));
@@ -1912,6 +1930,30 @@ function promoteGuest(id) {
   else if (p.active) joinRound(p);
   persist();
   toast(p.active ? `${p.name} ist jetzt Stammspieler.` : `${p.name} ist jetzt Stammspieler, aber ausgeschaltet. Es spielen schon ${MAX_WHEEL} mit.`);
+  renderSquad();
+  renderGame(false);
+}
+// Stammspieler wird wieder Gast (seit 1.17.0): Statistik und Kennung bleiben. In der laufenden Runde bleibt er im Topf,
+// wenn er heute da ist (dann als Gast), sonst verlässt er sie ohne Bierschuld. Nicht im Finale und nicht unter den letzten zwei.
+function demotePlayer(id) {
+  const p = state.players.find((x) => x.id === id);
+  if (!p || p.guest) return;
+  const why = leaveBlocker(id);
+  if (why) { toast(why); renderSquad(); return; }
+  const here = isPresent(id);
+  p.guest = true;
+  p.active = false;
+  p.addedAt = Date.now();
+  if (presenceSet() && here && !state.presence.ids.includes(id)) state.presence.ids.push(id);
+  const r = state.round;
+  let note = "";
+  if (r && !r.final && remaining(r).some((x) => x.id === id)) {
+    const inPot = r.pot.find((x) => x.id === id);
+    if (here && presenceSet() && presentGuests().length <= guestSlots()) { inPot.guest = true; inPot.active = false; note = " Heute bleibt er als Gast im Topf."; }
+    else { leaveRound(id); note = " Er verlässt die laufende Runde ohne Bierschuld."; }
+  }
+  persist();
+  toast(`${p.name} ist jetzt Gast.${note} Die Statistik bleibt.`);
   renderSquad();
   renderGame(false);
 }
@@ -2178,11 +2220,12 @@ function randomSalt() {
   return toHex(a);
 }
 // Führt eine geschützte Aktion aus – mit PIN, falls ein Admin festgelegt ist
-function requireAdmin(what, fn) {
+// note: eigener Text im PIN-Fenster (sonst „… darf nur der Admin.“)
+function requireAdmin(what, fn, note) {
   if (!hasAdmin() || Date.now() < adminUntil) { fn(); return; }
-  openPin("check", what, fn);
+  openPin("check", what, fn, note);
 }
-function openPin(mode, what, cb) {
+function openPin(mode, what, cb, note) {
   pinFlow.mode = mode;
   pinFlow.cb = cb || null;
   els.pinInput.value = "";
@@ -2191,7 +2234,7 @@ function openPin(mode, what, cb) {
   els.pinTitle.textContent = mode === "set" ? "Neue Admin-PIN" : "Admin-PIN";
   els.pinNote.textContent = mode === "set"
     ? "4 bis 8 Ziffern, zweimal eingeben. Gut merken: Ohne PIN lassen sich diese Funktionen nicht mehr freischalten."
-    : `${what} darf nur der Admin.`;
+    : note || `${what} darf nur der Admin.`;
   els.pinOk.textContent = mode === "set" ? "Speichern" : "Freischalten";
   els.pinSheet.hidden = false;
   els.sheetBackdrop.hidden = false;
@@ -2379,7 +2422,9 @@ function deleteComp(id) {
 /* ---------- Tippspiel ---------- */
 // Drei feste Fragen vor dem Anpfiff (Regeln und Auswertung in js/tipp.js). Nur bei Meisterschaften mit „FCA-Spieltag“.
 const tippOn = () => !!state.fca;
-const tipGame = () => (tippOn() && state.tipp && state.tipp.day === todayKey() ? state.tipp : null);
+// Tippspiel von heute oder für ein kommendes Spiel (vorab tippen, seit 1.17.0: day = Abend des Spiels)
+const tipGame = () => (tippOn() && state.tipp && state.tipp.day >= todayKey() ? state.tipp : null);
+const todayGame = () => { const g = tipGame(); return g && g.day === todayKey() ? g : null; };
 const tipCount = (g) => (g ? Object.keys(g.tips).length : 0);
 const tipLocked = (g) => TP.isLocked(g, Date.now());
 const oppOf = (g) => (g && g.match && g.match.opp) || "Gegner";
@@ -2397,7 +2442,15 @@ function archiveGame(c, g) {
 function ensureTipGame() {
   if (!tippOn()) return null;
   const day = todayKey();
-  if (state.tipp && state.tipp.day === day) return state.tipp;
+  if (state.tipp && state.tipp.day >= day) return state.tipp;
+  // Am Vortag getippt (Spiel noch nicht gefunden oder noch nicht angepfiffen): Die Tipps gehören zum kommenden Spiel
+  if (TP.earlyTips(state.tipp, day, dayStart())) {
+    const m = state.tipp.match;
+    state.tipp.day = m && m.id && m.kickoff ? dayKeyOf(m.kickoff) : day;
+    if (state.tipp.day < day) state.tipp.day = day;
+    persist(true);
+    return state.tipp;
+  }
   if (state.tipp && tipCount(state.tipp)) archiveGame(state, state.tipp);
   state.tipp = TP.newGame(day);
   ui.reveals = [];
@@ -2410,7 +2463,7 @@ function eveningMode() {
   if (!state.fca) return "spin";
   const e = state.evening;
   if (e && e.day === todayKey()) return e.mode;
-  const g = tipGame();
+  const g = todayGame();   // ein Spiel von morgen macht heute kein „Nur tippen“
   return g && g.match && g.match.id && g.match.fcaFirst === false ? "tipp" : "spin";
 }
 // Nur-tippen-Ansicht, aber nie mitten in einem Dreh, Schuss oder offenen Ergebnis
@@ -2525,8 +2578,9 @@ function kickText(ts) {
 }
 function matchLine(g) {
   const m = g.match;
-  if (m && m.id) return `${m.fcaFirst ? "FCA" : m.opp} gegen ${m.fcaFirst ? m.opp : "FCA"}, Anpfiff ${kickText(m.kickoff)}`;
-  if (m) return "Kein FCA-Spiel von heute in den Live-Daten. Getippt wird trotzdem, aufgelöst dann per Knopf.";
+  if (m && m.id) return `${m.fcaFirst ? "FCA" : m.opp} gegen ${m.fcaFirst ? m.opp : "FCA"}, Anpfiff ${kickText(m.kickoff)}`
+    + (dayKeyOf(m.kickoff) > todayKey() ? ". Ihr könnt schon tippen, ausgewertet wird beim Spiel" : "");
+  if (m) return "Kein FCA-Spiel in den nächsten Tagen in den Live-Daten. Getippt wird trotzdem, aufgelöst dann per Knopf.";
   return LIVE.failed ? "Live-Daten gerade nicht erreichbar. Getippt wird trotzdem." : "Suche das heutige FCA-Spiel …";
 }
 function liveLine(g) {
@@ -2718,7 +2772,8 @@ function renderTipList(g) {
     if (sent === false) {
       ok.append(icon("i-wait"), document.createTextNode(`${ui.tipDone.name}: gespeichert, aber noch nicht gesendet. Die App schickt ihn, sobald Netz da ist. Bitte bis dahin offen lassen.`));
     } else {
-      ok.append(icon("i-check"), document.createTextNode(`${ui.tipDone.name} hat getippt${sent ? ", der Tipp ist angekommen" : ""}. Handy weitergeben.`));
+      const self = ui.tipDone.id === meId();
+      ok.append(icon("i-check"), document.createTextNode(`${self ? "Du hast" : ui.tipDone.name + " hat"} getippt${sent ? ", der Tipp ist angekommen" : ""}.${self ? "" : " Handy zurückgeben."}`));
     }
     ok.setAttribute("role", "status");
     els.tippBody.append(ok);
@@ -2733,10 +2788,12 @@ function renderTipList(g) {
     const b = h("button", "tipp-person" + (done ? " is-done" : "") + (waiting ? " is-wait" : "") + (p.id === me ? " is-me" : ""));
     b.type = "button";
     b.style.setProperty("--c", p.color);
+    const other = p.id !== me && zug.ownPhone(p.id);   // tippt auf seinem eigenen Handy (seit 1.17.0)
+    if (other && !done) b.classList.add("is-other");
     const st = h("span", "tipp-state");
     if (waiting) st.append(icon("i-wait"), document.createTextNode("nicht gesendet"));
     else if (done) st.append(icon("i-check"), document.createTextNode("getippt"));
-    else st.textContent = "Tippen";
+    else st.textContent = other ? "fehlt noch" : "Tippen";
     const nm = h("span", "player-name", p.name);
     const meta = [];
     const wheelOn = eveningMode() !== "tipp";
@@ -2746,14 +2803,15 @@ function renderTipList(g) {
     if (p.id === me) meta.unshift("Du");
     if (meta.length) nm.append(h("small", "player-meta", meta.join(" · ")));
     b.append(h("span", "dot"), nm, st);
-    b.addEventListener("click", () => {
+    b.addEventListener("click", () => zug.actFor(p.id, `Für ${p.name} tippen`, () => {
+      if (els.tippSheet.hidden || tipLocked(g)) return;
       ui.tipDone = null;
       ui.tipFor = p.id;
       ui.tipDraft = { first: null, early: null, half: null };
       disarm();
       renderTipp();
       els.tippSheet.scrollTop = 0;
-    });
+    }));
     li.append(b);
     ul.append(li);
   }
@@ -2765,15 +2823,19 @@ function renderTipList(g) {
   if (eveningMode() === "tipp") els.tippBody.append(h("p", "caption", "Drei Fragen, immer dieselben. Heute wird nicht gedreht: Jede richtige Antwort zählt für den Tippkönig und den Joker. Getippt wird bis kurz nach Anpfiff."));
   else els.tippBody.append(h("p", "caption", "Drei Fragen, immer dieselben. Jede richtige Antwort macht dein Feld auf dem Rad 20\u00a0% kleiner, jede falsche 20\u00a0% größer. Gilt den ganzen Abend. Wer heute fehlt, tippt mit dem Link von zu Hause. Wer in der Runde schon raus ist, bekommt beim Anpfiff einen Paten zugelost: Seine richtigen Antworten machen das Feld des Paten kleiner."));
   const ko = g.match && g.match.kickoff;
-  if (ko) {
-    els.tippBody.append(h("p", "caption", `Die Tipps schließen automatisch um ${fmtTime(ko + TP.LOCK_GRACE)}.`));
+  // „Tipps zu“ nur, wenn sicher ist, dass das Spiel nicht in den Live-Daten steht (gesucht, nichts gefunden),
+  // oder der Ticker seit 5 Minuten nicht erreichbar ist. Sonst schließen die Tipps beim Anpfiff von selbst.
+  // (Bis 1.16 stand der Knopf schon da, solange gesucht wurde, und am Vortag immer: dann gab es Ergebnisse vor dem Spiel.)
+  const noData = (g.match && !g.match.id && g.match.searched) || (!g.match && LIVE.failed && LIVE.failSince && Date.now() - LIVE.failSince >= 5 * 60000);
+  if (ko || !noData) {
+    if (ko) els.tippBody.append(h("p", "caption", `Die Tipps schließen automatisch ${dayKeyOf(ko) > todayKey() ? "am" : "um"} ${kickText(ko + TP.LOCK_GRACE)}.`));
     els.tippActions.className = "sheet-actions sheet-actions-single";
     els.tippActions.append(btn("sheet-next", "Fertig", closeTipp));
     return;
   }
   const key = "tipplock";
   const armed = ui.armed === key;
-  const lock = btn("sheet-undo" + (armed ? " is-armed" : ""), armed ? "Wirklich zu?" : "Tipps zu", () => {
+  const lock = btn("sheet-undo" + (armed ? " is-armed" : ""), armed ? "Wirklich? Anpfiff war?" : "Anpfiff: Tipps zu", () => {
     if (ui.armed !== key) { arm(key); renderTipp(); return; }
     disarm();
     g.locked = Date.now();
@@ -2932,6 +2994,7 @@ function tipTable(g, noWheel) {
 function setResult(qid, v, src) {
   const g = tipGame();
   if (!g) return;
+  if (g.match && g.match.kickoff && Date.now() < g.match.kickoff) { toast("Das Spiel hat noch nicht angefangen."); return; }
   const prev = g.results[qid];
   if (prev && prev.v === v && prev.src === src) return;
   ui.lastManual = src === "manual" ? { qid, prev: prev ? { ...prev } : null, prevSeen: g.seen[qid], prevLocked: g.locked } : null;
@@ -3155,18 +3218,25 @@ async function pollLive(force) {
   if (now - LIVE.last < (force ? 15000 : 55000)) return;
   LIVE.busy = true;
   LIVE.last = now;
-  const before = JSON.stringify([g.match, g.results, g.liveSays, g.locked]);
+  const before = JSON.stringify([g.match, g.results, g.liveSays, g.locked, g.day]);
   try {
     if (needSearch) {
+      // Das nächste FCA-Spiel von heute bis 3 Tage voraus (vorab tippen, seit 1.17.0; vorher nur heute)
+      const from = dayStart(), to = from + TP.LOOKAHEAD * 864e5;
       let found = null;
       for (const lg of TP.LEAGUES) {
         try {
-          found = TP.pickMatch(await getJson(`/getmatchdata/${lg}`), dayStart(), dayStart() + 864e5);
+          const m = TP.pickMatch(await getJson(`/getmatchdata/${lg}`), from, to);
+          if (m && (!found || m.kickoff < found.kickoff)) found = m;
         } catch (e) {
           if (lg === TP.LEAGUES[0]) throw e;   // nur die 1. Liga zählt als „nicht erreichbar“; Pokal fehlt dort manchmal ganz
         }
-        if (found) break;
+        if (found && found.kickoff < from + 864e5) break;   // Spiel von heute: fertig
       }
+      const later = found && dayKeyOf(found.kickoff) > g.day;
+      // Spiel an einem späteren Tag: Das Tippspiel zieht dorthin, solange hier noch nichts entschieden ist
+      if (later && (Object.keys(g.results).length || g.locked)) found = null;
+      if (later && found) g.day = dayKeyOf(found.kickoff);
       g.match = found ? TP.matchMeta(found, Date.now())
         : { id: null, kickoff: null, team1: "", team2: "", opp: "", fcaFirst: true, searched: Date.now() };
       if (found) takeLive(g, found);
@@ -3186,7 +3256,7 @@ async function pollLive(force) {
     if (!LIVE.failSince) LIVE.failSince = Date.now();
   } finally {
     LIVE.busy = false;
-    if (JSON.stringify([g.match, g.results, g.liveSays, g.locked]) !== before) persist(true);
+    if (JSON.stringify([g.match, g.results, g.liveSays, g.locked, g.day]) !== before) persist(true);
     if (tipGame() === g) {
       renderTipBar();
       if (!ui.spinning && !ui.shooting) renderChrome();
@@ -3214,7 +3284,7 @@ setInterval(() => {
 /* ---------- Gemeinsam spielen: Änderungen anderer Handys ---------- */
 function assignShared(c, shared) {
   const seen = c.tipp && shared.tipp && c.tipp.day === shared.tipp.day ? c.tipp.seen || {} : {};
-  if (c.tipp && shared.tipp && c.tipp.day < shared.tipp.day && Object.keys(c.tipp.tips).length) archiveGame(c, c.tipp);
+  if (c.tipp && shared.tipp && c.tipp.day < shared.tipp.day && Object.keys(c.tipp.tips).length && !TP.carriesOver(c.tipp, shared.tipp)) archiveGame(c, c.tipp);
   for (const k of SYNC.SHARED) c[k] = shared[k] == null ? null : clone(shared[k]);
   if (!Array.isArray(c.players)) c.players = [];
   if (!Array.isArray(c.pending)) c.pending = [];
@@ -3461,7 +3531,9 @@ function hookGroup(g) {
   if (ui.tab === "squad") renderSquad();
 }
 function hookStatus(st) {
+  const wasReady = ui.sync && ui.sync.ready;
   ui.sync = st;
+  if (st.ready && !wasReady) setTimeout(() => zug.touchMe(), 0);
   els.updateBar.hidden = !st.outdated;
   renderSyncDot();
   if (ui.tab === "squad" && !ui.armed) renderGroup();
@@ -3757,9 +3829,11 @@ function meFirst(list) {
 const views = { game: $("view-game"), trip: $("view-trip"), stats: $("view-stats"), squad: $("view-squad") };
 // Zugfahrt (seit 1.14.0): eigener Reiter, Oberfläche in js/zug.js
 const zug = createZug({
-  getState: () => state, persist, toast, group: GROUP, syncBackdrop,
+  getState: () => state, persist, toast, group: GROUP, syncBackdrop, requireAdmin,
   isTab: () => ui.tab === "trip",
-  onMe: () => { if (ui.tab === "squad") renderSquad(); }
+  ready: () => !root._placeholder && !!(ui.sync && ui.sync.ready),
+  offline: () => !!GROUP && !(ui.sync && ui.sync.online),
+  onMe: () => { if (ui.tab === "squad") renderSquad(); renderTipBar(); if (!els.tippSheet.hidden && !ui.tipFor) renderTipp(); }
 });
 function switchTab(tab) {
   ui.tab = tab;

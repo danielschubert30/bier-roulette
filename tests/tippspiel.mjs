@@ -1,5 +1,5 @@
 // Regeln des Tippspiels (js/tipp.js). Start im Projektordner: node tests/tippspiel.mjs
-import { readMatch, evaluate, pickMatch, applyLive, newGame, weightOf, scoreOf, normGame, isLocked, patronsFor, lockTime, helpOf, jokerAwards, jokerProgress, countedGames, isScored } from "../js/tipp.js";
+import { readMatch, evaluate, pickMatch, applyLive, newGame, weightOf, scoreOf, normGame, isLocked, patronsFor, lockTime, helpOf, jokerAwards, jokerProgress, countedGames, isScored, earlyTips, carriesOver, dayDiff } from "../js/tipp.js";
 const KO = Date.parse("2026-11-14T14:30:00Z"), MIN = 60000;
 let fails = 0;
 const eq = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fails++; console.log((ok ? "ok   " : "FAIL ") + name + (ok ? "" : `  got ${JSON.stringify(got)} want ${JSON.stringify(want)}`)); };
@@ -153,6 +153,24 @@ eq("Sperre: 2 Min nach Anpfiff noch offen, nach 3 zu", [isLocked({ ...newGame("x
   eq("Elfmeter in der 120. Minute im Schießen zählen nicht", pen([[1, 0, 120, true], [1, 1, 120, true]], [4, 3]).first, "void");
   eq("1:1 nach Verlängerung, dann Schießen: erstes echtes Tor zählt", pen([[0, 1, 50], [1, 1, 105], [2, 1, 121, true], [2, 2, 121, true]], [5, 4]).first, "opp");
   eq("Tor in der Verlängerung zählt", pen([[1, 0, 112]], [1, 0]).first, "fca");
+}
+
+// Vorab tippen (1.17.0)
+{
+  const tp = { first: "fca", early: "yes", half: "no", at: 1, name: "x", color: "#c8102e" };
+  const g = (day, extra = {}) => ({ ...newGame(day), tips: { a: tp }, ...extra });
+  const DS = Date.parse("2026-12-12T06:00:00");
+  eq("Tage zählen", [dayDiff("2026-12-11", "2026-12-12"), dayDiff("2026-11-30", "2026-12-02")], [1, 2]);
+  eq("Freitag getippt, Samstag: gehört zum Spiel", earlyTips(g("2026-12-11"), "2026-12-12", DS), true);
+  eq("ohne Tipps: nichts mitnehmen", earlyTips({ ...g("2026-12-11"), tips: {} }, "2026-12-12", DS), false);
+  eq("schon entschieden: nicht", earlyTips(g("2026-12-11", { results: { first: { v: "fca", at: 1, src: "manual" } } }), "2026-12-12", DS), false);
+  eq("von Hand geschlossen: nicht", earlyTips(g("2026-12-11", { locked: 5 }), "2026-12-12", DS), false);
+  eq("Spiel war schon (Anpfiff vor heute): nicht", earlyTips(g("2026-12-11", { match: { id: 1, kickoff: DS - 864e5 } }), "2026-12-12", DS), false);
+  eq("Spiel kommt noch: ja", earlyTips(g("2026-12-11", { match: { id: 1, kickoff: DS + 9 * 3600000 } }), "2026-12-12", DS), true);
+  eq("älter als 3 Tage: nicht", earlyTips(g("2026-12-08"), "2026-12-12", DS), false);
+  eq("Zusammenführen: Vortag zum Spiel", carriesOver(g("2026-12-11"), { ...newGame("2026-12-12"), match: { id: 9 } }), true);
+  eq("Zusammenführen: Spiel dort schon entschieden", carriesOver(g("2026-12-11"), { ...newGame("2026-12-12"), results: { first: { v: "fca" } } }), false);
+  eq("vor dem Anpfiff nichts gesperrt (Spiel morgen)", isLocked({ ...newGame("2026-12-12"), match: { id: 1, kickoff: KO } }, KO - 20 * 3600000), false);
 }
 
 console.log(fails ? `\n${fails} FEHLER` : "\nAlle Prüfungen bestanden");

@@ -95,7 +95,7 @@ eq("Vorrat 0 zählt nicht", Object.keys(t.supply), ["s1"]);
 eq("Bier ohne Person raus", Object.keys(t.beers), ["b1"]);
 eq("Station ohne Name raus, Tipp unter 0 raus", [Object.keys(t.stops), Object.keys(t.stops.st1.tips), t.stops.st1.real.m], [["st1"], ["p1"], 7]);
 eq("Quiz mit einer Antwort raus, Antwort 9 raus", [Object.keys(t.qs).sort(), Object.keys(t.qs.q1.ans)], [["q1", "q3"], ["p1"]]);
-eq("offene Frage zeigt auf gelöschte: keine", t.cur, { quiz: null, wwe: "q3" });
+eq("alte Einzelfragen bleiben (ohne Runde), cur fällt weg", [t.qs.q1.set, t.cur, t.sets], [undefined, undefined, {}]);
 eq("Mäxchen-Niederlage", T.maexLosses(t), { p1: 1 });
 eq("Aussetz-Liste geprüft", T.normTrip({ ...raw, out: { quiz: { p1: 5, "bad id!": 1 }, wwe: "x", foo: { p2: 1 } } }).out, { quiz: { p1: 5 }, wwe: {} });
 eq("ohne Liste: leer", t.out, { quiz: {}, wwe: {} });
@@ -137,6 +137,58 @@ const withRound = (trip) => sharedOf(normComp({ id: "c1", name: "FCA", players: 
   round: { id: "r1", startedAt: 1, pot: [{ id: "p1", name: "A" }, { id: "p2", name: "B" }], picks: [] } }, "FCA", true));
 m = merge3(withRound(base), withRound(L.trip), withRound(R.trip));
 eq("Zugfahrt neben laufender Runde", [m.conflict, Object.keys(m.value.trip.beers).length], [false, 2]);
+
+// Fragerunden (seit 1.17.0): feste Runden, jeder geht selbst weiter
+const QP = FCA_QUIZ.map((x) => ({ q: x.q, a: x.a })), WP = WWE_QUESTIONS.map((q) => ({ q }));
+const r1 = T.setQuestions("tA", "quiz", 1, QP);
+eq("Runde hat 10 Fragen, alle verschieden", [r1.length, new Set(r1.map((x) => x.q)).size], [10, 10]);
+eq("gleiche Fahrt, gleiche Runde: dieselben Fragen", T.setQuestions("tA", "quiz", 1, QP), r1);
+eq("andere Fahrt: andere Mischung", JSON.stringify(T.setQuestions("tB", "quiz", 1, QP)) !== JSON.stringify(r1), true);
+const all10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((k) => T.setQuestions("tA", "quiz", k, QP).map((x) => x.q));
+eq("10 Runden: jede der 100 Quizfragen genau einmal", new Set(all10).size, FCA_QUIZ.length);
+eq("Wer würde eher: 6 Runden ohne Wiederholung", new Set([1, 2, 3, 4, 5, 6].flatMap((k) => T.setQuestions("tA", "wwe", k, WP).map((x) => x.q))).size, 60);
+const mk = () => ({ id: "tA", members: { a: 1, b: 1, c: 1 }, out: { quiz: {}, wwe: {} }, sets: {}, qs: {} });
+let tq = mk();
+const set1 = T.startSet(tq, "quiz", QP, 100);
+eq("Runde 1 angelegt: quiz1 mit Fragen quiz1-1 bis quiz1-10", [set1.id, Object.keys(tq.qs).length, tq.qs["quiz1-3"].n, tq.qs["quiz1-3"].q], ["quiz1", 10, 3, r1[2].q]);
+eq("solange sie läuft, keine zweite", T.startSet(tq, "quiz", QP, 101), null);
+const st = (pid, seen) => { const x = T.stepOf(tq, T.curSet(tq, "quiz"), pid, new Set(seen || [])); return [x.phase, x.q && x.q.n]; };
+eq("a ist bei Frage 1 dran", st("a"), ["ask", 1]);
+tq.qs["quiz1-1"].ans.a = { v: 0, at: 1 };
+eq("a hat geantwortet: wartet", st("a"), ["wait", 1]);
+eq("b ist noch dran, Frage 2 gibt es für niemanden", [st("b"), st("c")], [["ask", 1], ["ask", 1]]);
+eq("noch nicht alle", [T.allAnswered(tq, tq.qs["quiz1-1"]), T.missing(tq, tq.qs["quiz1-1"])], [false, ["b", "c"]]);
+tq.qs["quiz1-1"].ans.b = { v: 2, at: 2 };
+tq.qs["quiz1-1"].ans.c = { v: 0, at: 3 };
+eq("alle durch", T.allAnswered(tq, tq.qs["quiz1-1"]), true);
+tq.qs["quiz1-1"].end = 5;
+eq("aufgelöst: Auflösung bleibt stehen, bis man weitergeht", st("a"), ["reveal", 1]);
+eq("nach „Weiter“: Frage 2", st("a", ["quiz1-1"]), ["ask", 2]);
+eq("b sieht die Auflösung noch", st("b"), ["reveal", 1]);
+tq.out.quiz.c = 9;
+eq("c setzt aus: schaut zu, sieht aber die letzte Auflösung", [st("c"), st("c", ["quiz1-1"])], [["reveal", 1], ["watch", 2]]);
+tq.qs["quiz1-2"].ans.a = { v: 1, at: 6 };
+tq.qs["quiz1-2"].end = 7;   // „Nicht mehr warten“: b hat nicht geantwortet
+eq("b nicht geantwortet, aber die zuletzt aufgelöste Frage wird gezeigt", st("b", ["quiz1-1"]), ["reveal", 2]);
+eq("dann Frage 3", st("b", ["quiz1-1", "quiz1-2"]), ["ask", 3]);
+eq("niemand bekannt: zuschauen", st(null, ["quiz1-1", "quiz1-2"]), ["watch", 3]);
+tq.qs["quiz1-3"].ans.a = { v: 0, at: 8 }; tq.qs["quiz1-3"].end = 9;
+eq("ältere Frage ohne eigene Antwort wird übersprungen, die letzte gezeigt", st("b", ["quiz1-1"]), ["reveal", 3]);
+tq.sets.quiz1.endedAt = 50;
+eq("Runde beendet: Ergebnis", st("a", ["quiz1-1", "quiz1-2", "quiz1-3"]), ["done", 3]);
+eq("Ergebnis der Runde (gleich viele: bessere Quote vorn)", T.setTable(tq, tq.sets.quiz1).map((r) => [r.pid, r.n, r.of]), [["a", 2, 3], ["c", 1, 1], ["b", 0, 1]]);
+eq("danach Runde 2", [T.startSet(tq, "quiz", QP, 200).id, T.curSet(tq, "quiz").k, Object.keys(tq.qs).length], ["quiz2", 2, 20]);
+eq("Prüfen: Runde und Fragen bleiben erhalten", (() => { const n = T.normTrip({ ...tq, startedAt: 1 }); return [Object.keys(n.sets), n.qs["quiz2-4"].set, n.qs["quiz2-4"].n]; })(), [["quiz1", "quiz2"], "quiz2", 4]);
+eq("Prüfen: Runde mit falscher Kennung fliegt raus, ihre Fragen zählen als alte",
+  (() => { const n = T.normTrip({ ...tq, startedAt: 1, sets: { quizX: { kind: "quiz", k: 1 } } }); return [Object.keys(n.sets), n.qs["quiz1-1"].set]; })(), [[], undefined]);
+// Zwei Handys starten gleichzeitig die nächste Runde: dieselbe Runde, kein Zusammenstoß, nichts doppelt
+const baseT = { ...mk(), name: "", startedAt: 1, supply: {}, beers: {}, stops: {}, maex: {} };
+const lT = JSON.parse(JSON.stringify(baseT)), rT = JSON.parse(JSON.stringify(baseT));
+T.startSet(lT, "quiz", QP, 300); lT.qs["quiz1-1"].ans.a = { v: 0, at: 301 };
+T.startSet(rT, "quiz", QP, 305); rT.qs["quiz1-1"].ans.b = { v: 1, at: 306 };
+m = merge3(comp(baseT), comp(lT), comp(rT));
+eq("gleichzeitig gestartet: eine Runde, 10 Fragen, beide Antworten", [m.conflict, Object.keys(m.value.trip.sets), Object.keys(m.value.trip.qs).length, Object.keys(m.value.trip.qs["quiz1-1"].ans).sort()],
+  [false, ["quiz1"], 10, ["a", "b"]]);
 
 console.log(fails ? `\n${fails} Prüfungen fehlgeschlagen` : "\nAlle Prüfungen bestanden");
 process.exit(fails ? 1 : 0);

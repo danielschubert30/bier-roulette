@@ -13,7 +13,7 @@
 // geändert, werden beide Stände zusammengeführt (merge3). Haben beide gleichzeitig gedreht oder geschossen,
 // gilt das schnellere Handy; das andere übernimmt dessen Stand. Ohne Netz wird gesammelt und nachgetragen.
 import { normComp, normRound, uid } from "./store.js";
-import { normGame } from "./tipp.js";
+import { normGame, carriesOver } from "./tipp.js";
 
 export const FIREBASE = {
   apiKey: "AIzaSyC6M9S6qMBprXS8dsWQchHmWwISS4X6_vc",
@@ -93,7 +93,7 @@ const DEVICE = (() => {
 
 /* ---------- Was geteilt wird ---------- */
 // Alles außer fertigen Runden, Tipp-Archiv und dem, was nur dieses Handy betrifft (z. B. gesehene Tipp-Auflösungen)
-export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "presenceLog", "tipp", "lastDone", "jokers", "evening", "trip", "log"];
+export const SHARED = ["name", "fca", "createdAt", "players", "round", "pending", "debts", "presence", "presenceLog", "tipp", "lastDone", "jokers", "evening", "trip", "log", "phones"];
 export function sharedOf(comp) {
   const o = {};
   for (const k of SHARED) o[k] = comp[k] === undefined ? null : comp[k];
@@ -181,7 +181,12 @@ const TIPP_EACH = {
 };
 function mergeTipp(b, l, r, st) {
   if (!isObj(l) || !isObj(r)) return r;
-  if (l.day !== r.day) return String(l.day) > String(r.day) ? l : r;
+  if (l.day !== r.day) {
+    const [o, n] = String(l.day) > String(r.day) ? [r, l] : [l, r];
+    // Vorab getippt (seit 1.17.0): Tipps vom Vortag gehören zum Spiel des neueren Stands und gehen nicht verloren
+    if (carriesOver(o, n)) return { ...n, tips: mergeEach({}, o.tips, n.tips, later) };
+    return n;
+  }
   const bo = isObj(b) && b.day === l.day ? b : {};   // Ausgangsstand von einem anderen Abend zählt nicht
   const out = {};
   const keys = [...Object.keys(r), ...Object.keys(l).filter((k) => !(k in r))];

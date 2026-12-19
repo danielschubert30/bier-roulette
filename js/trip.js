@@ -7,18 +7,24 @@
 //   supply:  {id: {id, n, at}},                 Biervorrat: Start und Nachschub (einzeln, damit nichts verloren geht)
 //   beers:   {id: {id, pid, at}},               getrunkene Biere, jedes einzeln
 //   stops:   {id: {id, name, plan, at, tips: {pid: {m, at}}, real: {m, at} | null}}   Verspätungs-Tipp je Station
-//   qs:      {id: {id, kind: quiz|wwe, q, a, at, end, ans: {pid: {v, at}}}}          Quiz- und Wer-würde-eher-Fragen
-//   cur:     {quiz: id | null, wwe: id | null}  gerade offene Frage je Spiel
+//   sets:    {id: {id, kind: quiz|wwe, k, at, endedAt}}                            Fragerunden (seit 1.17.0), id = kind + k
+//   qs:      {id: {id, kind, set, n, q, a, at, end, ans: {pid: {v, at}}}}           Fragen, id = Runde + "-" + n (Frage n von SET_SIZE)
 //   maex:    {id: {id, pid, at, n}}             verlorene Mäxchen-Runden (n = Schlucke)
 //   out:     {quiz: {pid: Zeit}, wwe: {pid: Zeit}}  wer bei Quiz bzw. Wer würde eher aussetzt (seit 1.14.0)
 // }
 // Alles, was mehrere Handys gleichzeitig ändern können, steht als Objekt mit eigener id. So gehen beim
 // Zusammenführen (js/sync.js, mergeTrip) keine gleichzeitigen Biere, Tipps oder Antworten verloren.
+// Quiz und Wer würde eher (neu seit 1.17.0, nach dem ersten Einsatz): Bis 1.16 durfte jedes Handy „Nächste Frage“ drücken.
+// Bei schlechtem Netz entstanden so mehrere Fragen gleichzeitig, jedes Handy war bei einer anderen, und die Auflösung
+// verschwand, sobald irgendwer weiterdrückte. Jetzt gibt es feste Fragerunden: Runde k einer Fahrt enthält immer dieselben
+// Fragen (aus Fahrt und k berechnet), zwei Handys, die gleichzeitig starten, legen also dieselbe Runde an. Jeder geht selbst
+// weiter: Die Auflösung bleibt auf dem Handy stehen, bis man „Weiter“ tippt.
 
 export const MAX_TRIP_NAME = 24;
 export const MAX_STOP_NAME = 24;
 export const LOCK_BEFORE = 10 * 60000;      // Verspätungs-Tipp: bis 10 Minuten vor der geplanten Ankunft
 export const MAX_DELAY = 600;              // Minuten
+export const SET_SIZE = 10;                // Fragen je Runde (Quiz und Wer würde eher)
 const MIN = 60000, HOUR = 60 * MIN;
 const ID = /^[A-Za-z0-9_-]{1,48}$/;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -71,6 +77,8 @@ export function normTrip(raw) {
       const q = cleanText(v.q, 160);
       if (!kind || !q) return null;
       const o = { id: k, kind, q, at: ts(v.at), end: ts(v.end) || null, ans: normAns(v.ans, kind) };
+      const set = String(v.set || ""), n = int(v.n, 1, SET_SIZE);
+      if (ID.test(set) && n) { o.set = set; o.n = n; }
       if (kind === "quiz") {
         const a = Array.isArray(v.a) ? v.a.map((x) => cleanText(x, 48)).filter(Boolean) : [];
         if (a.length !== 4) return null;
@@ -78,7 +86,11 @@ export function normTrip(raw) {
       }
       return o;
     }, 400),
-    cur: { quiz: null, wwe: null },
+    sets: eachValid(raw.sets, (k, v) => {
+      const kind = v.kind === "wwe" ? "wwe" : v.kind === "quiz" ? "quiz" : null;
+      const n = int(v.k, 1, 999);
+      return kind && n && k === setId(kind, n) ? { id: k, kind, k: n, at: ts(v.at), endedAt: ts(v.endedAt) || null } : null;
+    }, 80),
     maex: eachValid(raw.maex, (k, v) => (ID.test(String(v.pid || "")) ? { id: k, pid: String(v.pid), at: ts(v.at), n: int(v.n, 1, 3) || 1 } : null), 600),
     out: { quiz: {}, wwe: {} }
   };
@@ -91,12 +103,8 @@ export function normTrip(raw) {
   if (isObj(raw.members)) {
     for (const [pid, at] of Object.entries(raw.members)) if (ID.test(pid)) t.members[pid] = ts(at) || 1;
   }
-  if (isObj(raw.cur)) {
-    for (const k of ["quiz", "wwe"]) {
-      const id = String(raw.cur[k] || "");
-      if (t.qs[id] && t.qs[id].kind === k) t.cur[k] = id;
-    }
-  }
+  // Fragen einer Runde, die es nicht (mehr) gibt, zählen als alte Einzelfragen
+  for (const q of Object.values(t.qs)) if (q.set && (!t.sets[q.set] || t.sets[q.set].kind !== q.kind)) { delete q.set; delete q.n; }
   return t;
 }
 
@@ -186,6 +194,8 @@ export function optOrder(id) {
 export const answered = (q) => Object.keys(q.ans);
 // Fertig, sobald alle geantwortet haben, die nicht aussetzen (und mindestens einer geantwortet hat)
 export const allAnswered = (t, q) => Object.keys(q.ans).length > 0 && playerIds(t, q.kind).every((pid) => !!q.ans[pid]);
+// Wer fehlt noch bei dieser Frage (ohne Aussetzer)
+export const missing = (t, q) => playerIds(t, q.kind).filter((pid) => !q.ans[pid]);
 export function quizResult(q) {
   const right = [], wrong = [];
   for (const [pid, x] of Object.entries(q.ans)) (x.v === 0 ? right : wrong).push(pid);
@@ -200,7 +210,92 @@ export function wweResult(q) {
   return { rows, top };
 }
 export const qList = (t, kind) => Object.values(t.qs).filter((q) => q.kind === kind).sort((a, b) => a.at - b.at);
-export const usedTexts = (t, kind) => new Set(qList(t, kind).map((q) => q.q));
+
+/* Fragerunden (seit 1.17.0) */
+export const setId = (kind, k) => kind + k;
+export const qId = (sid, n) => sid + "-" + n;
+// Feste Mischung aller Fragen je Fahrt und Spiel: Runde k nimmt die Fragen (k−1)·10 bis k·10−1, danach von vorn in neuer Mischung.
+// Jedes Handy kommt so auf dieselben Fragen in derselben Reihenfolge, auch ohne Netz.
+function seeded(seed) {
+  let x = 2166136261;
+  for (let i = 0; i < seed.length; i++) { x ^= seed.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
+  return () => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return x / 4294967296; };
+}
+function mixed(n, seed) {
+  const r = seeded(seed), o = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+  return o;
+}
+// pool: Liste der Fragen ({q, a} beim Quiz, {q} bei Wer würde eher)
+export function setQuestions(tripId, kind, k, pool) {
+  const out = [];
+  const len = pool.length;
+  if (!len) return out;
+  for (let i = 0; i < SET_SIZE; i++) {
+    const idx = (k - 1) * SET_SIZE + i;
+    const cycle = Math.floor(idx / len);
+    out.push(pool[mixed(len, `${tripId}|${kind}|${cycle}`)[idx % len]]);
+  }
+  return out;
+}
+export const setList = (t, kind) => Object.values(t.sets || {}).filter((s) => s.kind === kind).sort((a, b) => a.k - b.k);
+export const curSet = (t, kind) => setList(t, kind).pop() || null;
+export const setQs = (t, s) => (s ? Object.values(t.qs).filter((q) => q.set === s.id).sort((a, b) => a.n - b.n) : []);
+// Runde vorbei: beendet oder alle Fragen aufgelöst
+export const setDone = (t, s) => !!s && (!!s.endedAt || (setQs(t, s).length > 0 && setQs(t, s).every((q) => q.end)));
+// Neue Runde anlegen (in t). Gibt die Runde zurück; läuft noch eine, passiert nichts.
+export function startSet(t, kind, pool, now = Date.now()) {
+  const cur = curSet(t, kind);
+  if (cur && !setDone(t, cur)) return null;
+  const k = cur ? cur.k + 1 : 1;
+  const sid = setId(kind, k);
+  if (!t.sets) t.sets = {};
+  t.sets[sid] = { id: sid, kind, k, at: now, endedAt: null };
+  setQuestions(t.id, kind, k, pool).forEach((x, i) => {
+    const id = qId(sid, i + 1);
+    t.qs[id] = { id, kind, set: sid, n: i + 1, q: x.q, ...(x.a ? { a: x.a.slice(0, 4) } : {}), at: now, end: null, ans: {} };
+  });
+  return t.sets[sid];
+}
+// Wo steht diese Person in der Runde? seen: Fragen, deren Auflösung auf diesem Handy schon gezeigt wurde.
+//   ask    Frage offen, Person hat noch nicht geantwortet
+//   wait   Frage offen, Person hat geantwortet: warten auf die anderen
+//   watch  Frage offen, Person spielt nicht mit (setzt aus, kein Mitfahrer oder unbekannt)
+//   reveal Frage aufgelöst, Auflösung hier noch nicht gesehen (eigene Antwort, oder die zuletzt aufgelöste Frage)
+//   done   Runde vorbei und alles gesehen
+// Die nächste Frage kommt erst, wenn die vorige aufgelöst und gesehen ist: So bleiben alle zusammen.
+export function stepOf(t, s, pid, seen = new Set()) {
+  const qs = setQs(t, s);
+  const lastEnd = qs.filter((q) => q.end).pop();
+  const plays = !!pid && isMember(t, pid) && !isOut(t, s.kind, pid);
+  for (const q of qs) {
+    if (q.end) {
+      if (!seen.has(q.id) && (q.ans[pid] || q === lastEnd)) return { phase: "reveal", q };
+      continue;
+    }
+    if (s.endedAt) break;
+    if (!plays) return { phase: "watch", q };
+    return { phase: q.ans[pid] ? "wait" : "ask", q };
+  }
+  return { phase: "done", q: lastEnd || null };
+}
+// Ergebnis einer Runde: richtige Antworten (Quiz) bzw. wie oft jemand die meisten Stimmen hatte (Wer würde eher)
+export function setTable(t, s) {
+  const rows = {};
+  const row = (pid) => (rows[pid] = rows[pid] || { pid, n: 0, of: 0 });
+  for (const q of setQs(t, s)) {
+    if (!q.end) continue;
+    if (s.kind === "quiz") {
+      const r = quizResult(q);
+      r.right.forEach((pid) => { row(pid).n++; row(pid).of++; });
+      r.wrong.forEach((pid) => row(pid).of++);
+    } else {
+      wweResult(q).top.forEach((pid) => row(pid).n++);
+      Object.keys(q.ans).forEach((pid) => row(pid));
+    }
+  }
+  return Object.values(rows).sort((a, b) => b.n - a.n || a.of - b.of);
+}
 
 /* ---------- Mäxchen ---------- */
 // Wert eines Wurfs: Mäxchen (2 und 1) schlägt alles, dann Pasch (6er bis 1er), dann die höhere Zahl vorne (65 bis 31)

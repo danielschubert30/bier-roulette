@@ -87,5 +87,29 @@ t("Archiv vereint: alle Tipps und Ergebnisse", [Object.keys(u.tips).sort(), Obje
   r.log.push({ id: "e3", at: 6, kind: "joker", ids: ["p2"], by: "p2" });
   m = merge3(bl, l, r); t("Verlauf: zwei neue Einträge gleichzeitig", [m.conflict, m.value.log.map((x) => x.id).sort()], [false, ["e1", "e2", "e3"]]);
 }
+// Vorab getippt (1.17.0): Tipps vom Vortag gehen nicht verloren, wenn ein anderes Handy das Spiel schon auf den Spieltag gelegt hat
+{
+  const m1 = { id: 77, kickoff: 9e12, team1: "FCA", team2: "X", opp: "X", fcaFirst: true, searched: 1 };
+  const b = clone(base); b.tipp = game("2026-12-11");
+  l = clone(b); l.tipp.tips.p1 = tip("fca", 10);                                     // hier ohne Netz am Freitag getippt
+  r = clone(b); r.tipp = { ...game("2026-12-12", { p2: tip("opp", 11) }), match: m1 };   // dort: Spiel am Samstag gefunden
+  m = merge3(b, l, r); t("Vortag hier, Spieltag dort: beide Tipps im Spiel vom Samstag", [m.conflict, m.value.tipp.day, Object.keys(m.value.tipp.tips).sort(), m.value.tipp.match.id], [false, "2026-12-12", ["p1", "p2"], 77]);
+  m = merge3(b, r, l); t("… auch umgekehrt", [m.value.tipp.day, Object.keys(m.value.tipp.tips).sort()], ["2026-12-12", ["p1", "p2"]]);
+  l = clone(b); l.tipp = { ...game("2026-12-11", { p1: tip("fca", 10) }, { first: { v: "fca", at: 5, src: "manual" } }) };
+  m = merge3(b, l, r); t("entschiedenes Spiel vom Vortag wandert nicht mit", Object.keys(m.value.tipp.tips), ["p2"]);
+  l = clone(b); l.tipp = { ...game("2026-12-07", { p1: tip("fca", 10) }) };
+  m = merge3(b, l, r); t("Tipps älter als 3 Tage wandern nicht mit", Object.keys(m.value.tipp.tips), ["p2"]);
+  l = clone(b); l.tipp = { ...game("2026-12-11", { p1: tip("fca", 10) }), match: { ...m1, id: 55 } };
+  m = merge3(b, l, r); t("anderes Spiel: wandert nicht mit", Object.keys(m.value.tipp.tips), ["p2"]);
+}
+// Handy-Zuordnung (1.17.0): zwei Handys melden sich gleichzeitig an, jedes für sich
+{
+  const b = clone(base); b.phones = { p1: { dev: "dA", at: 1 } };
+  l = clone(b); l.phones.p2 = { dev: "dB", at: 5 };
+  r = clone(b); r.phones.p1 = { dev: "dA", at: 9 };
+  m = merge3(b, l, r); t("Handys: neu hier + aufgefrischt dort", [m.conflict, m.value.phones], [false, { p1: { dev: "dA", at: 9 }, p2: { dev: "dB", at: 5 } }]);
+  l = clone(b); delete l.phones.p1;
+  m = merge3(b, l, clone(b)); t("Handy abgemeldet bleibt abgemeldet", m.value.phones, {});
+}
 console.log(fails ? `${fails} FEHLER` : "Alle Prüfungen bestanden");
 process.exitCode = fails ? 1 : 0;

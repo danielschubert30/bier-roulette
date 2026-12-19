@@ -16,6 +16,7 @@ const beerWord = (n) => (n === 1 ? "Bier" : "Biere");
 const sips = (n) => `${n} ${n === 1 ? "Schluck" : "Schlucke"}`;
 const plusMin = (m) => (m === 0 ? "Pünktlich" : `+${m} Min`);
 const ME_PREFIX = "fca-bier-roulette:me:";
+const PHONE_TTL = 30 * 864e5;   // ein Handy gilt als „eigenes Handy“, solange es in den letzten 30 Tagen benutzt wurde
 const MAEX_KEY = "fca-bier-roulette:maex";
 const pick = (list) => list[Math.floor(rand() * list.length)];
 const listOf = (names) => (names.length <= 1 ? names[0] || "" : names.slice(0, -1).join(", ") + " und " + names[names.length - 1]);
@@ -73,7 +74,8 @@ function die(n) {
 }
 const roll = () => 1 + Math.floor(rand() * 6);
 
-/* ctx: getState(), persist(quiet), toast(text), group (Code oder null), isTab() (Reiter „Zug“ sichtbar), syncBackdrop() */
+/* ctx: getState(), persist(quiet), toast(text), group (Code oder null), isTab() (Reiter „Zug“ sichtbar), syncBackdrop(),
+   requireAdmin(was, fn, text), ready() (gemeinsamer Stand geladen), offline() (gerade kein Netz) */
 export function createZug(ctx) {
   const els = {
     root: $("view-trip"), sheet: $("zugSheet"), label: $("zugLabel"), title: $("zugTitle"), note: $("zugNote"),
@@ -85,20 +87,76 @@ export function createZug(ctx) {
   const running = () => !!trip() && !trip().endedAt;
 
   /* ---------- Wer bist du? (nur auf diesem Handy) ---------- */
+  // Seit 1.17.0 (Wunsch 19.12.2026, ein Spaßvogel hat im Zug fremde Tipps geändert): In der gemeinsamen Runde gibt jeder nur
+  // noch seine eigenen Tipps, Antworten und Biere ein. Dafür merkt sich der gemeinsame Stand, welches Handy wem gehört
+  // (phones: {Spieler: {dev, at}}). Für jemanden mit eigenem Handy geht es nur mit Admin-PIN; für jemanden ohne eigenes Handy
+  // geht es wie bisher über seinen Namen. Wer auf ein Handy wechseln will, das schon jemand anderem gehört, braucht die PIN.
   const meKey = ME_PREFIX + (ctx.group || "local");
+  const DEV_KEY = "fca-bier-roulette:device";
+  function devId() {
+    let d = lsGet(DEV_KEY);
+    if (!d || !/^[A-Za-z0-9_-]{4,48}$/.test(d)) { d = uid("d"); lsSet(DEV_KEY, d); }
+    return d;
+  }
+  const phones = () => st().phones || (st().phones = {});
+  // Handy einer Person, solange es in den letzten 30 Tagen benutzt wurde
+  function phoneOf(pid) {
+    const x = pid ? (st().phones || {})[pid] : null;
+    return x && Date.now() - x.at < PHONE_TTL ? x : null;
+  }
+  // Hat diese Person ein eigenes Handy (ein anderes als dieses)?
+  const ownPhone = (pid) => !!ctx.group && !!phoneOf(pid) && phoneOf(pid).dev !== devId();
   function meId() {
     const id = lsGet(meKey);
-    return id && st().players.some((p) => p.id === id) ? id : null;
+    if (!id || !st().players.some((p) => p.id === id)) return null;
+    return ownPhone(id) ? null : id;   // inzwischen auf einem anderen Handy angemeldet (mit Admin-PIN übernommen)
   }
-  function setMe(id) { lsSet(meKey, id); }
+  // Auf einem anderen Handy übernommen? (für den Hinweis im Fenster „Wer bist du?“)
+  function lostMe() {
+    const id = lsGet(meKey);
+    return id && st().players.some((p) => p.id === id) && ownPhone(id) ? id : null;
+  }
+  function setMe(id) {
+    const old = lsGet(meKey);
+    if (id) lsSet(meKey, id); else lsDel(meKey);
+    if (!ctx.group) return;
+    const ph = phones(), dev = devId();
+    for (const [pid, x] of Object.entries(ph)) if (x.dev === dev && pid !== id) delete ph[pid];
+    if (id) ph[id] = { dev, at: Date.now() };
+    if (old !== id || id) ctx.persist(true);
+  }
+  // Beim Start und beim Zurückkehren: eigenes Handy im gemeinsamen Stand frisch halten (höchstens zweimal am Tag)
+  function touchMe() {
+    if (!ctx.group || !ctx.ready()) return;
+    const id = meId();
+    if (!id) return;
+    const x = (st().phones || {})[id];
+    if (x && x.dev === devId() && Date.now() - x.at < 12 * 3600000) return;
+    phones()[id] = { dev: devId(), at: Date.now() };
+    ctx.persist(true);
+  }
   // Einmal pro Handy (und Gruppe) fragen, auch vom Tippspiel aus (seit 1.15.0). Gibt true zurück, wenn gefragt wird;
-  // onDone läuft nach der Antwort (auch „herumgereicht“), nicht nach „Abbrechen“.
-  const askedKey = "fca-bier-roulette:me-asked:" + (ctx.group || "local");
+  // onDone läuft nach der Antwort (auch „nur zuschauen“), nicht nach „Abbrechen“. Seit 1.17.0 wird einmal neu gefragt.
+  const askedKey = "fca-bier-roulette:me-asked:2:" + (ctx.group || "local");
   function askWho(label, onDone) {
     if (!ctx.group || meId() || lsGet(askedKey)) return false;
     lsSet(askedKey, "1");
     openSheet({ kind: "who", label, onDone });
     return true;
+  }
+  // Eingabe für eine Person: für mich selbst immer; für jemanden mit eigenem Handy nur mit Admin-PIN;
+  // für jemanden ohne eigenes Handy wie bisher. Ohne gemeinsame Runde (ein Handy für alle) gibt es keine Sperre.
+  function actFor(pid, what, fn) {
+    if (!ctx.group || !pid) { fn(); return; }
+    const me = meId();
+    if (pid === me) { fn(); return; }
+    if (!me && askWho("Dieses Handy", () => actFor(pid, what, fn))) return;
+    if (meId() === pid) { fn(); return; }
+    if (ownPhone(pid)) {
+      ctx.requireAdmin(what, fn, `${nameOf(pid)} hat ein eigenes Handy und gibt dort selbst ein. Für andere eingeben darf nur der Admin, oder ${nameOf(pid)} selbst.`);
+      return;
+    }
+    fn();
   }
   const person = (id) => st().players.find((p) => p.id === id) || { id, name: "Unbekannt", color: "#455a64", guest: false };
   const nameOf = (id) => person(id).name;
@@ -181,7 +239,7 @@ export function createZug(ctx) {
   /* ---------- Fahrt starten und beenden ---------- */
   function startTrip(d) {
     const now = Date.now();
-    const t = { id: uid("t"), name: T.cleanText(d.name, T.MAX_TRIP_NAME), startedAt: now, endedAt: null, members: {}, supply: {}, beers: {}, stops: {}, qs: {}, cur: { quiz: null, wwe: null }, maex: {}, out: { quiz: {}, wwe: {} } };
+    const t = { id: uid("t"), name: T.cleanText(d.name, T.MAX_TRIP_NAME), startedAt: now, endedAt: null, members: {}, supply: {}, beers: {}, stops: {}, sets: {}, qs: {}, maex: {}, out: { quiz: {}, wwe: {} } };
     for (const id of d.members) t.members[id] = now;
     if (d.beers > 0) { const sid = uid("s"); t.supply[sid] = { id: sid, n: d.beers, at: now }; }
     st().trip = t;
@@ -214,25 +272,20 @@ export function createZug(ctx) {
     return T.stopList(t).filter((s) => !s.real && s.plan > now).pop() || null;
   }
 
-  /* ---------- Fragen (Quiz, Wer würde eher) ---------- */
-  function newQuestion(kind) {
-    const t = trip();
-    if (!t) return;
-    const used = T.usedTexts(t, kind);
-    const pool = kind === "quiz" ? FCA_QUIZ.map((x) => ({ q: x.q, a: x.a })) : WWE_QUESTIONS.map((q) => ({ q }));
-    let fresh = pool.filter((x) => !used.has(x.q));
-    if (!fresh.length) {
-      // alle schon gespielt: die am längsten zurückliegenden zuerst wieder
-      const old = T.qList(t, kind).map((q) => q.q);
-      fresh = pool.filter((x) => old.indexOf(x.q) < Math.ceil(old.length / 2));
-      if (!fresh.length) fresh = pool;
-    }
-    const x = pick(fresh);
-    const id = uid("q");
-    change((tt) => {
-      tt.qs[id] = { id, kind, q: x.q, ...(x.a ? { a: x.a.slice(0, 4) } : {}), at: Date.now(), end: null, ans: {} };
-      tt.cur[kind] = id;
-    });
+  /* ---------- Fragen (Quiz, Wer würde eher) in festen Runden (seit 1.17.0, Regeln in js/trip.js) ---------- */
+  const POOL = { quiz: () => FCA_QUIZ.map((x) => ({ q: x.q, a: x.a })), wwe: () => WWE_QUESTIONS.map((q) => ({ q })) };
+  function newSet(kind) {
+    if (!trip()) return;
+    let made = null;
+    change((t) => { made = T.startSet(t, kind, POOL[kind]()); });
+    if (!made) ctx.toast("Die Runde läuft noch.");
+  }
+  // Fragen, bei denen alle durch sind, gelten als aufgelöst. Auch wenn die letzten zwei Antworten gleichzeitig von zwei
+  // Handys kamen und keins von beiden die andere schon kannte: Dann löst das Handy auf, das es zuerst merkt.
+  function settleQs(t) {
+    let n = 0;
+    for (const q of Object.values(t.qs)) if (q.set && !q.end && T.allAnswered(t, q)) { q.end = Date.now(); n++; }
+    return n;
   }
   function answer(q, pid, v) {
     change((t) => {
@@ -240,7 +293,7 @@ export function createZug(ctx) {
       if (!x || x.end) return;
       x.ans[pid] = { v, at: Date.now() };
       if (!t.members[pid]) t.members[pid] = Date.now();
-      if (T.allAnswered(t, x)) x.end = Date.now();
+      settleQs(t);
     });
   }
   // Aussetzen bei Quiz oder Wer würde eher. Hat danach jeder Mitspieler geantwortet, wird die Frage aufgelöst.
@@ -249,8 +302,7 @@ export function createZug(ctx) {
       if (!t.out) t.out = { quiz: {}, wwe: {} };
       if (!t.out[kind]) t.out[kind] = {};
       if (on) t.out[kind][pid] = Date.now(); else delete t.out[kind][pid];
-      const q = curQ(kind, t);
-      if (on && q && !q.end && T.allAnswered(t, q)) q.end = Date.now();
+      if (on) settleQs(t);
     });
     const me = pid === meId();
     const game = kind === "quiz" ? "beim Quiz" : "bei Wer würde eher";
@@ -258,18 +310,40 @@ export function createZug(ctx) {
   }
   // Wie viele der Mitspieler (ohne Aussetzer) haben geantwortet
   const answeredOf = (t, q) => T.playerIds(t, q.kind).filter((pid) => q.ans[pid]).length;
+  // Nicht mehr warten: Frage jetzt auflösen (wer fehlt, hat nicht geantwortet)
   function reveal(q) {
     change((t) => { const x = t.qs[q.id]; if (x && !x.end) x.end = Date.now(); });
   }
-  const curQ = (kind, t = trip()) => (t && t.cur[kind] ? t.qs[t.cur[kind]] : null);
-  const openQ = (kind, t = trip()) => { const q = curQ(kind, t); return q && !q.end ? q : null; };
-  const lastDoneQ = (kind, t = trip()) => T.qList(t, kind).filter((q) => q.end).sort((a, b) => a.end - b.end).pop() || null;
+  function endSet(set) {
+    change((t) => { const x = t.sets[set.id]; if (x && !x.endedAt) x.endedAt = Date.now(); });
+  }
+  // Auflösungen, die auf diesem Handy schon angesehen wurden (nur auf dem Gerät)
+  const SEEN_KEY = "fca-bier-roulette:qseen";
+  function seenSet(t = trip()) {
+    try { const x = JSON.parse(lsGet(SEEN_KEY) || "null"); return new Set(x && t && x.trip === t.id && Array.isArray(x.ids) ? x.ids : []); }
+    catch (e) { return new Set(); }
+  }
+  function markSeen(t, id) {
+    const s = seenSet(t);
+    s.add(id);
+    lsSet(SEEN_KEY, JSON.stringify({ trip: t.id, ids: [...s].slice(-300) }));
+  }
+  // Wo stehe ich (bzw. dieses Handy) in der laufenden Runde?
+  function stepNow(kind, t = trip(), me = meId()) {
+    const s = t && T.curSet(t, kind);
+    return s ? { set: s, ...T.stepOf(t, s, me, seenSet(t)) } : null;
+  }
+  // Offene Frage der Runde (für „Für andere“)
+  const openQ = (kind, t = trip()) => {
+    const s = t && T.curSet(t, kind);
+    return s && !s.endedAt ? T.setQs(t, s).find((q) => !q.end) || null : null;
+  };
 
   /* ---------- Was ist für mich offen? (Punkt am Reiter) ---------- */
   function todo(t = trip(), me = meId(), now = Date.now()) {
     const out = { quiz: false, wwe: false, stops: 0 };
     if (!t || t.endedAt || !me || !T.isMember(t, me)) return out;
-    for (const k of ["quiz", "wwe"]) { const q = openQ(k, t); if (q && !q.ans[me] && !T.isOut(t, k, me)) out[k] = true; }
+    for (const k of ["quiz", "wwe"]) { const x = stepNow(k, t, me); if (x && x.phase === "ask") out[k] = true; }
     out.stops = T.stopList(t).filter((s) => T.stopOpen(s, now) && !s.tips[me]).length;
     return out;
   }
@@ -318,7 +392,10 @@ export function createZug(ctx) {
     cta.append(h("span", "z-cta-main", "Bier +1"), h("small", "z-cta-sub", me ? `${person(me).name}: ${mine} ${beerWord(mine)}` : "Wer trinkt?"));
     cta.addEventListener("click", () => {
       const id = meId();
-      if (!id) { openSheet({ kind: "beer" }); return; }
+      if (!id) {
+        if (!askWho("Bier-Vorrat", () => { if (!meId()) openSheet({ kind: "beer" }); })) openSheet({ kind: "beer" });
+        return;
+      }
       addBeer(id);
       const n = T.beersBy(trip())[id] || 0;
       ctx.toast(`Prost! Dein ${n}. Bier auf dieser Fahrt.`);
@@ -434,13 +511,18 @@ export function createZug(ctx) {
       return b;
     };
     const qSub = (kind, idle) => {
-      const q = openQ(kind, t);
-      const n = T.qList(t, kind).length;
+      const x = stepNow(kind, t, me);
       const out = me && T.isOut(t, kind, me) ? " · du setzt aus" : "";
-      if (q) {
-        return `Frage ${n} läuft · ${answeredOf(t, q)} von ${T.playerIds(t, kind).length} ${kind === "quiz" ? "haben geantwortet" : "haben abgestimmt"}` + (td[kind] ? " · du fehlst noch" : out);
-      }
-      return (n ? `${n} ${n === 1 ? "Frage" : "Fragen"} gespielt · nächste Frage starten` : idle) + out;
+      if (!x) return idle + out;
+      const k = x.set.k;
+      if (x.phase === "done") return `Runde ${k} vorbei · nächste Runde starten` + out;
+      const q = x.q;
+      const head = `Runde ${k} · Frage ${q.n} von ${T.SET_SIZE}`;
+      if (x.phase === "reveal") return `${head} · Auflösung ansehen`;
+      if (x.phase === "ask") return `${head} · du bist dran`;
+      const miss = T.missing(t, q).length;
+      if (x.phase === "wait") return `${head} · warte auf ${miss === 1 ? nameOf(T.missing(t, q)[0]) : miss + " andere"}`;
+      return `${head} · ${answeredOf(t, q)} von ${T.playerIds(t, kind).length} fertig` + out;
     };
     box.append(tile("i-quiz", "FCA-Quiz", qSub("quiz", "Wer kennt den FCA am besten?"), td.quiz, () => openSheet({ kind: "quiz" })));
     box.append(tile("i-vote", "Wer würde eher …?", qSub("wwe", "Alle zeigen auf einen. Wer trinkt?"), td.wwe, () => openSheet({ kind: "wwe" })));
@@ -522,27 +604,41 @@ export function createZug(ctx) {
   }
 
   function sheetWho(s) {
-    sheetBase(s.label || "Zugfahrt", "Wer bist du?", "Wird nur auf diesem Handy gemerkt, ändern geht jederzeit unter Kader → Einstellungen. Damit steht dein Name im Tippspiel oben, und bei der Zugfahrt siehst du deine Biere, Tipps und Fragen.");
-    const done = () => { if (s.onDone) setTimeout(s.onDone, 0); };
+    const lost = lostMe();
+    sheetBase(s.label || "Zugfahrt", "Wer bist du?", (lost ? `${nameOf(lost)} ist jetzt auf einem anderen Handy angemeldet. ` : "")
+      + "Wird auf diesem Handy gemerkt, ändern geht unter Kader → Einstellungen. In der gemeinsamen Runde gibst du nur deine eigenen Tipps, Antworten und Biere ein; dein Name steht im Tippspiel oben.");
+    const done = () => {
+      if (s.onDone) setTimeout(s.onDone, 0);
+      else if (s.back) setTimeout(() => openSheet({ kind: s.back }), 0);
+    };
     const me = meId();
     const t = trip();
+    const take = (p) => {
+      setMe(p.id);
+      if (running() && !T.isMember(trip(), p.id)) change((x) => { x.members[p.id] = Date.now(); });
+      closeSheet();
+      ctx.toast(`Gemerkt: Du bist ${p.name}.`);
+      if (ctx.onMe) ctx.onMe();
+      done();
+    };
     const ul = h("ul", "tipp-people");
     const ps = st().players.slice().sort((a, b) => (a.guest ? 1 : 0) - (b.guest ? 1 : 0));
     for (const p of ps) {
       const li = h("li");
-      li.append(personBtn(p, stateTag(p.id === me, "Das bin ich", "Ich"), () => {
-        setMe(p.id);
-        if (running() && !T.isMember(t, p.id)) change((x) => { x.members[p.id] = Date.now(); });
-        closeSheet();
-        ctx.toast(`Gemerkt: Du bist ${p.name}.`);
-        if (ctx.onMe) ctx.onMe();
-        done();
-      }, p.id === me ? " is-done" : ""));
+      const other = ownPhone(p.id);
+      const tag = p.id === me ? stateTag(true, "Das bin ich", "") : h("span", "tipp-state", other ? "anderes Handy" : "Ich");
+      li.append(personBtn(p, tag, () => {
+        if (p.id === me) { closeSheet(); done(); return; }
+        // Gehört schon einem anderen Handy: nur mit Admin-PIN (z. B. neues Handy oder App vom Home-Bildschirm)
+        if (other) ctx.requireAdmin(`${p.name} übernehmen`, () => take(p), `${p.name} ist schon auf einem anderen Handy angemeldet. Ist das auch deins (neues Handy, App vom Home-Bildschirm)? Übernehmen darf nur der Admin.`);
+        else take(p);
+      }, (p.id === me ? " is-done" : "") + (other ? " is-other" : "")));
       ul.append(li);
     }
     if (!ps.length) ul.append(h("li", "empty", "Noch niemand im Kader."));
     els.body.append(ul);
-    els.body.append(btn("link-btn tipp-who", "Niemand, dieses Handy wird herumgereicht", () => { lsDel(meKey); closeSheet(); if (ctx.onMe) ctx.onMe(); done(); }));
+    if (ctx.group) els.body.append(h("p", "caption", "„anderes Handy“: Diese Person spielt schon auf ihrem eigenen Handy. Wer kein eigenes Handy dabei hat, gibt über seinen Namen auf einem anderen Handy ein."));
+    els.body.append(btn("link-btn tipp-who", "Niemand, nur zuschauen", () => { setMe(null); closeSheet(); if (ctx.onMe) ctx.onMe(); done(); }));
     single("Abbrechen");
   }
 
@@ -626,16 +722,19 @@ export function createZug(ctx) {
     }));
   }
   function sheetBeer(s, t) {
-    sheetBase("Bier-Vorrat", "Wer trinkt?", "Für alle ohne eigenes Handy: Name antippen zählt ein Bier.");
+    sheetBase("Bier-Vorrat", "Wer trinkt?", "Für alle ohne eigenes Handy: +1 zählt ein Bier. Wer sein eigenes Handy hat, zählt dort selbst (sonst nur mit Admin-PIN).");
     const counts = T.beersBy(t);
+    const me = meId();
     const ul = h("ul", "z-beer-list");
     for (const p of members(t)) {
-      const li = h("li", "z-beer-row");
+      const li = h("li", "z-beer-row" + (p.id !== me && ownPhone(p.id) ? " is-other" : ""));
       li.style.setProperty("--c", p.color);
       const nm = h("span", "player-name", p.name);
+      if (p.id === me) nm.append(h("small", "player-meta", "Du"));
+      else if (ownPhone(p.id)) nm.append(h("small", "player-meta", "eigenes Handy"));
       li.append(h("span", "dot"), nm, h("span", "z-beer-n", String(counts[p.id] || 0)));
-      li.append(btn("mini-btn ghost", "−1", () => dropBeer(p.id), !counts[p.id]));
-      li.append(btn("mini-btn", "+1", () => { addBeer(p.id); ctx.toast(`Bier für ${p.name} gezählt.`); }));
+      li.append(btn("mini-btn ghost", "−1", () => actFor(p.id, `Bier von ${p.name} zurücknehmen`, () => dropBeer(p.id)), !counts[p.id]));
+      li.append(btn("mini-btn", "+1", () => actFor(p.id, `Bier für ${p.name} zählen`, () => { addBeer(p.id); ctx.toast(`Bier für ${p.name} gezählt.`); })));
       ul.append(li);
     }
     els.body.append(ul);
@@ -749,16 +848,15 @@ export function createZug(ctx) {
         const done = !!x.tips[p.id];
         const li = h("li");
         const mine = done && p.id === me;
-        li.append(personBtn(p, stateTag(done, mine ? `${plusMin(x.tips[p.id].m)}` : "getippt", "Tippen"), () => {
-          Z.as = p.id === me ? null : p.id;
-          Z.draft.tip = null;
-          renderSheet();
-          els.sheet.scrollTop = 0;
-        }, done ? " is-done" : ""));
+        const other = p.id !== me && ownPhone(p.id);
+        li.append(personBtn(p, stateTag(done, mine ? `${plusMin(x.tips[p.id].m)}` : "getippt", other ? "fehlt noch" : "Tippen"), () => {
+          const go = () => { Z.as = p.id === me ? null : p.id; Z.draft.tip = null; renderSheet(); els.sheet.scrollTop = 0; };
+          if (p.id === me) go(); else actFor(p.id, `Für ${p.name} tippen`, go);
+        }, (done ? " is-done" : "") + (p.id === me ? " is-me" : "") + (other && !done ? " is-other" : "")));
         ul.append(li);
       }
       els.body.append(ul);
-      els.body.append(h("p", "caption", "Die Tipps bleiben verdeckt, bis sie zu sind. Name antippen: für diese Person tippen (wer kein Handy dabei hat)."));
+      els.body.append(h("p", "caption", "Die Tipps bleiben verdeckt, bis sie zu sind. Name antippen: für jemanden ohne eigenes Handy tippen."));
       if (!who) single();
       earlyLink(x);
       delLink(x);
@@ -809,93 +907,162 @@ export function createZug(ctx) {
   /* Quiz und Wer würde eher */
   function sheetQuiz(s, t) { sheetQuestion("quiz", t); }
   function sheetWwe(s, t) { sheetQuestion("wwe", t); }
+  // Ablauf je Handy (seit 1.17.0): Frage beantworten → warten, bis alle durch sind → Auflösung bleibt stehen, bis man selbst
+  // „Weiter“ tippt → nächste Frage. Nach 10 Fragen das Ergebnis der Runde, dann die nächste Runde.
   function sheetQuestion(kind, t) {
     const label = kind === "quiz" ? "FCA-Quiz" : "Wer würde eher …?";
-    const q = openQ(kind, t);
-    const n = T.qList(t, kind).length;
     const me = meId();
-    const mem = members(t);
-    if (!q) {
-      const last = lastDoneQ(kind, t);
-      if (!last) {
-        sheetBase(label, kind === "quiz" ? "FCA-Quiz" : "Wer würde eher …?", RULES[kind]);
-        outToggle(kind, t, me);
-        els.actions.append(btn("sheet-undo", "Fertig", closeSheet), btn("sheet-next", "Erste Frage", () => newQuestion(kind)));
-        return;
-      }
-      sheetBase(`${label} · Auflösung`, last.q, null);
-      els.title.className = "z-qtext";
-      if (kind === "quiz") quizReveal(last); else wweReveal(last);
+    const x = stepNow(kind, t, me);
+    if (!x) {
+      sheetBase(label, label, RULES[kind]);
+      els.body.append(h("p", "z-sub", `Eine Runde hat ${T.SET_SIZE} Fragen. Jeder antwortet auf seinem eigenen Handy; die nächste Frage kommt, wenn alle durch sind und du die Auflösung gesehen hast.`));
       outToggle(kind, t, me);
-      els.actions.append(btn("sheet-undo", "Fertig", closeSheet), btn("sheet-next", "Nächste Frage", () => newQuestion(kind)));
+      els.actions.append(btn("sheet-undo", "Fertig", closeSheet), btn("sheet-next", "Los geht's", () => newSet(kind)));
       return;
     }
-    sheetBase(`${label} · Frage ${n}`, q.q, null);
+    const set = x.set;
+    // Für jemanden ohne eigenes Handy antworten (über seinen Namen)
+    if (Z.as) {
+      const q = openQ(kind, t);
+      if (!q || !T.isMember(t, Z.as)) Z.as = null;
+      else { askForm(kind, t, set, q, Z.as, me); return; }
+    }
+    const q = x.q;
+    if (x.phase === "done") {
+      sheetBase(`${label} · Runde ${set.k}`, set.endedAt && T.setQs(t, set).some((y) => !y.end) ? "Runde beendet" : "Runde vorbei", null);
+      setResult(t, set);
+      outToggle(kind, t, me);
+      els.actions.append(btn("sheet-undo", "Fertig", closeSheet), btn("sheet-next", "Nächste Runde", () => newSet(kind)));
+      return;
+    }
+    if (x.phase === "reveal") {
+      sheetBase(`${label} · Runde ${set.k} · Frage ${q.n} von ${T.SET_SIZE}`, q.q, null);
+      els.title.className = "z-qtext";
+      els.body.append(h("p", "z-sub z-solved", "Aufgelöst"));
+      if (kind === "quiz") quizReveal(q, me); else wweReveal(q, me);
+      const last = q.n >= T.SET_SIZE || set.endedAt;
+      els.actions.append(btn("sheet-undo", "Später", closeSheet),
+        btn("sheet-next", last ? "Zum Ergebnis" : `Weiter zu Frage ${q.n + 1}`, () => { markSeen(t, q.id); renderAll(); els.sheet.scrollTop = 0; }));
+      return;
+    }
+    if (x.phase === "watch") {
+      sheetBase(`${label} · Runde ${set.k} · Frage ${q.n} von ${T.SET_SIZE}`, q.q, null);
+      els.title.className = "z-qtext";
+      if (me && T.isMember(t, me)) outBox(kind, me, true);
+      else if (me) els.body.append(h("p", "z-sub", "Du fährst nicht mit. Mitfahrer ändern unter „Mitfahrer“."));
+      else els.body.append(btn("link-btn tipp-who", "Wer bist du? Dann spielst du mit", () => openSheet({ kind: "who", back: kind })));
+      peopleList(kind, t, q, me);
+      waitActions(kind, t, set, q);
+      return;
+    }
+    askForm(kind, t, set, q, me, me);
+  }
+  // Frage mit Antworten für eine Person (ich oder jemand ohne eigenes Handy)
+  function askForm(kind, t, set, q, who, me) {
+    const label = kind === "quiz" ? "FCA-Quiz" : "Wer würde eher …?";
+    sheetBase(`${label} · Runde ${set.k} · Frage ${q.n} von ${T.SET_SIZE}`, q.q, null);
     els.title.className = "z-qtext";
-    const who = Z.as || me;
-    if (who) {
-      const p = person(who);
+    const p = person(who);
+    if (who !== me) {
       const line = h("div", "z-asline");
       line.append(h("span", null, kind === "quiz" ? "Antwort von" : "Stimme von"), chip(p));
-      if (Z.as && me) line.append(btn("link-btn", "Zurück zu mir", () => { Z.as = null; renderSheet(); }));
+      line.append(btn("link-btn", me ? "Zurück zu mir" : "Zurück", () => { Z.as = null; renderSheet(); }));
       els.body.append(line);
-      if (T.isOut(t, kind, who)) {
-        outBox(kind, who, who === me);
-      } else {
-        const mine = q.ans[who];
-        const opts = h("div", kind === "quiz" ? "z-opts" : "z-opts z-opts-2");
-        if (kind === "quiz") {
-          for (const i of T.optOrder(q.id)) {
-            const b = btn("z-opt", q.a[i], () => { answer(q, who, i); afterAnswer(); });
-            b.setAttribute("aria-pressed", String(!!mine && mine.v === i));
-            opts.append(b);
-          }
-        } else {
-          for (const c of mem.filter((c) => !T.isOut(t, "wwe", c.id))) {
-            const b = h("button", "z-opt z-opt-p");
-            b.type = "button";
-            b.style.setProperty("--c", c.color);
-            b.append(h("span", "dot"), h("span", null, c.name));
-            b.setAttribute("aria-pressed", String(!!mine && mine.v === c.id));
-            b.addEventListener("click", () => { answer(q, who, c.id); afterAnswer(); });
-            opts.append(b);
-          }
-        }
-        els.body.append(opts);
-        if (mine) els.body.append(h("p", "tipp-ok", kind === "quiz" ? "Gespeichert. Ändern geht bis zur Auflösung." : "Abgestimmt. Ändern geht bis zur Auflösung."));
-        els.body.append(btn("link-btn tipp-who", who === me ? "Ich setze aus" : `${person(who).name} setzt aus`, () => { Z.as = null; setOut(kind, who, true); }));
-      }
-    } else {
-      els.body.append(h("p", "z-sub", kind === "quiz" ? "Wer antwortet?" : "Wer stimmt ab?"));
     }
-    // Stand: wer hat schon (verdeckt)
-    const a = Object.keys(q.ans).length;
+    if (T.isOut(t, kind, who)) {
+      outBox(kind, who, who === me);
+    } else {
+      const mine = q.ans[who];
+      const opts = h("div", kind === "quiz" ? "z-opts" : "z-opts z-opts-2");
+      if (kind === "quiz") {
+        for (const i of T.optOrder(q.id)) {
+          const b = btn("z-opt", q.a[i], () => { answer(q, who, i); afterAnswer(); });
+          b.setAttribute("aria-pressed", String(!!mine && mine.v === i));
+          opts.append(b);
+        }
+      } else {
+        for (const c of members(t).filter((c) => !T.isOut(t, "wwe", c.id))) {
+          const b = h("button", "z-opt z-opt-p");
+          b.type = "button";
+          b.style.setProperty("--c", c.color);
+          b.append(h("span", "dot"), h("span", null, c.name));
+          b.setAttribute("aria-pressed", String(!!mine && mine.v === c.id));
+          b.addEventListener("click", () => { answer(q, who, c.id); afterAnswer(); });
+          opts.append(b);
+        }
+      }
+      els.body.append(opts);
+      if (mine) {
+        const miss = T.missing(t, q);
+        els.body.append(h("p", "tipp-ok", (kind === "quiz" ? "Gespeichert." : "Abgestimmt.") + (miss.length
+          ? ` Warte auf ${listOf(miss.map(nameOf))}. Ändern geht bis zur Auflösung.` : " Ändern geht bis zur Auflösung.")));
+        if (miss.length && ctx.offline()) els.body.append(h("p", "caption z-net", "Kein Netz: Antworten der anderen kommen an, sobald das Handy wieder Netz hat."));
+      }
+      els.body.append(btn("link-btn tipp-who", who === me ? "Ich setze aus" : `${p.name} setzt aus`, () => { Z.as = null; setOut(kind, who, true); }));
+    }
+    peopleList(kind, t, q, me);
+    waitActions(kind, t, set, q);
+  }
+  // Wer ist bei dieser Frage fertig (Antworten bleiben verdeckt)
+  function peopleList(kind, t, q, me) {
     els.body.append(h("p", "z-sub", `${answeredOf(t, q)} von ${T.playerIds(t, kind).length} ${kind === "quiz" ? "haben geantwortet" : "haben abgestimmt"}`));
     const ul = h("ul", "tipp-people");
-    for (const p of mem) {
+    for (const p of members(t)) {
       const done = !!q.ans[p.id];
       const out = T.isOut(t, kind, p.id);
+      const other = p.id !== me && ownPhone(p.id);
       const li = h("li");
-      const tag = out ? h("span", "tipp-state", "setzt aus") : stateTag(done, "fertig", kind === "quiz" ? "Antworten" : "Abstimmen");
+      const tag = out ? h("span", "tipp-state", "setzt aus")
+        : stateTag(done, "fertig", other ? "fehlt noch" : p.id === me ? "Du" : kind === "quiz" ? "Antworten" : "Abstimmen");
       li.append(personBtn(p, tag, () => {
-        Z.as = p.id === me ? null : p.id;
-        renderSheet();
-        els.sheet.scrollTop = 0;
-      }, out ? " is-out" : done ? " is-done" : ""));
+        if (p.id === me) { Z.as = null; renderSheet(); els.sheet.scrollTop = 0; return; }
+        actFor(p.id, kind === "quiz" ? `Für ${p.name} antworten` : `Für ${p.name} abstimmen`, () => { Z.as = p.id; renderSheet(); els.sheet.scrollTop = 0; });
+      }, (out ? " is-out" : done ? " is-done" : "") + (p.id === me ? " is-me" : "") + (other && !done && !out ? " is-other" : "")));
       ul.append(li);
     }
     els.body.append(ul);
-    els.body.append(h("p", "caption", RULES[kind] + " Aufgelöst wird, sobald alle dran waren, die nicht aussetzen. Name antippen: für jemanden ohne Handy."));
+    els.body.append(h("p", "caption", RULES[kind] + " Aufgelöst wird, sobald alle durch sind, die nicht aussetzen. Name antippen: für jemanden ohne eigenes Handy."));
+  }
+  // Unten: nicht mehr warten (auflösen), Runde beenden, Fenster zu
+  function waitActions(kind, t, set, q) {
+    const endKey = "endset-" + kind;
+    els.body.append(btn("link-btn tipp-who z-del" + (Z.armed === endKey ? " is-armed" : ""), Z.armed === endKey ? "Runde wirklich beenden?" : "Runde beenden", () => {
+      if (!confirm2(endKey)) return;
+      endSet(set);
+    }));
     const key = "reveal-" + kind;
-    const all = T.allAnswered(t, q);
+    const miss = T.missing(t, q);
+    const a = Object.keys(q.ans).length;
     els.actions.append(
-      btn("sheet-undo" + (Z.armed === key ? " is-armed" : ""), Z.armed === key ? "Wirklich?" : "Auflösen", () => {
+      btn("sheet-undo" + (Z.armed === key ? " is-armed" : ""), Z.armed === key ? "Wirklich auflösen?" : "Nicht mehr warten", () => {
         if (!a) { ctx.toast("Noch hat niemand geantwortet."); return; }
-        if (!all && !confirm2(key)) return;
+        if (!confirm2(key)) { ctx.toast(`Es fehlen noch: ${listOf(miss.map(nameOf))}. Nochmal tippen löst ohne sie auf.`); return; }
         reveal(q);
-      }),
+      }, !a || !miss.length),
       btn("sheet-next", "Fertig", closeSheet)
     );
+  }
+  // Ergebnis einer Runde
+  function setResult(t, set) {
+    const rows = T.setTable(t, set);
+    const n = T.setQs(t, set).filter((q) => q.end).length;
+    const box = h("div", "z-table z-settable");
+    const head = h("div", "z-row z-row-head z-row-2");
+    head.append(h("span", null, "Name"), h("span", null, set.kind === "quiz" ? "Richtig" : "Meiste Stimmen"));
+    box.append(head);
+    for (const r of rows) {
+      const p = person(r.pid);
+      const row = h("div", "z-row z-row-2");
+      const who = h("span", "who");
+      who.style.setProperty("--c", p.color);
+      who.append(h("i", "dot"), h("span", null, p.name));
+      row.append(who, h("span", "num" + (r.n && r.n === rows[0].n ? " is-gold" : ""), set.kind === "quiz" ? `${r.n} von ${r.of}` : String(r.n)));
+      box.append(row);
+    }
+    if (!rows.length) box.append(h("p", "empty", "Niemand hat mitgemacht."));
+    els.body.append(h("p", "z-sub", `${n} von ${T.SET_SIZE} Fragen gespielt.` + (rows.length && rows[0].n
+      ? (set.kind === "quiz" ? ` Bester: ${listOf(rows.filter((r) => r.n === rows[0].n).map((r) => nameOf(r.pid)))}.` : "") : "")));
+    els.body.append(box);
   }
   // Aussetzen: Hinweis mit „Wieder mitspielen“
   function outBox(kind, pid, isMe) {
@@ -916,8 +1083,10 @@ export function createZug(ctx) {
     Z.as = null;
     renderSheet();
   }
-  function quizReveal(q) {
+  function quizReveal(q, me) {
     const res = T.quizResult(q);
+    if (me && q.ans[me]) els.body.append(h("p", "rv-me " + (q.ans[me].v === 0 ? "is-right" : "is-wrong"), q.ans[me].v === 0 ? "Du lagst richtig." : "Du lagst daneben."));
+    else if (me && T.isMember(trip(), me)) els.body.append(h("p", "rv-me", "Du hast nicht geantwortet."));
     const opts = h("div", "z-opts");
     for (const i of T.optOrder(q.id)) {
       const by = Object.entries(q.ans).filter(([, x]) => x.v === i).map(([pid]) => nameOf(pid));
@@ -932,8 +1101,9 @@ export function createZug(ctx) {
     else if (!res.wrong.length) els.body.append(h("p", "tipp-ok", `Alle richtig. Niemand trinkt.${solo}`));
     else els.body.append(h("p", "z-verdict", `Trinken: ${listOf(res.wrong.map(nameOf))}.${solo}`));
   }
-  function wweReveal(q) {
+  function wweReveal(q, me) {
     const res = T.wweResult(q);
+    if (me && res.top.includes(me)) els.body.append(h("p", "rv-me is-wrong", "Du hast die meisten Stimmen."));
     const ul = h("ul", "z-votes");
     for (const r of res.rows) {
       const p = person(r.pid);
@@ -1079,20 +1249,24 @@ export function createZug(ctx) {
   /* ---------- Änderungen von anderen Handys ---------- */
   function afterRemote(old) {
     const t = trip();
+    // Alle durch, aber noch nicht aufgelöst (die letzten Antworten kamen gleichzeitig von zwei Handys): jetzt auflösen
+    if (t && !t.endedAt && settleQs(t)) ctx.persist(true);
     if (t && !t.endedAt) {
       if (!old || old.id !== t.id) {
         ctx.toast(`Zugfahrt gestartet${t.name ? " nach " + t.name : ""}. Mitspielen im Reiter „Zug“.`);
       } else {
         const msgs = [];
         for (const kind of ["quiz", "wwe"]) {
-          const id = t.cur[kind];
-          const q = id && t.qs[id];
           const watching = Z.sheet && Z.sheet.kind === kind;
-          if (!q || watching || T.isOut(t, kind, meId())) continue;
-          if (!q.end && old.cur[kind] !== id) msgs.push(kind === "quiz" ? "Neue Quizfrage. Antworten im Reiter „Zug“." : "Neue Frage: Wer würde eher …? Abstimmen im Reiter „Zug“.");
-          else if (q.end && old.qs[id] && !old.qs[id].end) {
-            if (kind === "quiz") msgs.push(`Quiz aufgelöst. Richtig war: ${q.a[0]}.`);
-            else { const r = T.wweResult(q); if (r.top.length) msgs.push(`Abgestimmt: ${listOf(r.top.map(nameOf))} ${r.top.length > 1 ? "trinken" : "trinkt"}.`); }
+          const set = T.curSet(t, kind);
+          if (!set || watching || T.isOut(t, kind, meId())) continue;
+          const game = kind === "quiz" ? "Quizrunde" : "Runde Wer würde eher";
+          const oldSet = T.curSet(old, kind);
+          if (!oldSet || oldSet.id !== set.id) { msgs.push(`Neue ${game} mit ${T.SET_SIZE} Fragen. Mitspielen im Reiter „Zug“.`); continue; }
+          const solved = T.setQs(t, set).filter((q) => q.end && old.qs[q.id] && !old.qs[q.id].end).pop();
+          if (solved) {
+            if (kind === "quiz") msgs.push(`Quiz, Frage ${solved.n} aufgelöst. Richtig war: ${solved.a[0]}.`);
+            else { const r = T.wweResult(solved); if (r.top.length) msgs.push(`Abgestimmt: ${listOf(r.top.map(nameOf))} ${r.top.length > 1 ? "trinken" : "trinkt"}.`); }
           }
         }
         for (const s of T.stopList(t)) {
@@ -1133,6 +1307,9 @@ export function createZug(ctx) {
     },
     openWho: () => openSheet({ kind: "who", label: "Dieses Handy" }),
     askWho,
+    actFor,
+    ownPhone,
+    touchMe,
     meId,
     meName: () => { const id = meId(); return id ? nameOf(id) : null; }
   };

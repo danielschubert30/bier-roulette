@@ -12,6 +12,7 @@ export const JOKER_EVERY = 5;           // je 5 Tippspiele einer Saison ein Joke
 export const HALF_AFTER = 55;           // Halbzeit-Frage frühestens 55 Minuten nach Anpfiff (in der Pause; bis 1.12 60 Minuten)
 export const EARLY_AFTER = 35;          // „Kein Tor bis zur 30.“ frühestens 35 Minuten nach Anpfiff (bis 1.12 42 Minuten)
 export const API = "https://api.openligadb.de";
+export const LOOKAHEAD = 3;             // so viele Tage voraus wird das nächste FCA-Spiel gesucht (vorab tippen, seit 1.17.0)
 export const LEAGUES = ["bl1", "bl2", "dfb"];  // hier wird das heutige FCA-Spiel gesucht (dfb = DFB-Pokal, falls OpenLigaDB es führt)
 const FCA_ID = 95;                      // FC Augsburg in OpenLigaDB
 
@@ -47,6 +48,26 @@ export function newGame(day) {
     patron: {},          // Ausgeschiedener -> Pate (beim Anpfiff zugelost, siehe patronsFor)
     seen: {}             // Frage -> Auflösung, die schon angezeigt wurde (patron: angezeigte Paten)
   };
+}
+
+/* ---------- Vorab tippen (seit 1.17.0, Wunsch 19.12.2026) ---------- */
+// Bis 1.16 gab es nur ein Tippspiel für den heutigen Abend. Wer am Vortag tippte, landete in einem Spiel ohne FCA-Spiel:
+// „Tipps zu“ und Ergebnis-Knöpfe waren sofort da (richtig/falsch vor dem Anpfiff), und am Spieltag waren die Tipps weg.
+// Jetzt sucht die App das nächste Spiel bis 3 Tage voraus; das Tippspiel bekommt den Tag des Spiels (day).
+const dayNum = (d) => { const [y, m, dd] = String(d).split("-").map(Number); return Date.UTC(y, m - 1, dd) / 864e5; };
+export const dayDiff = (a, b) => dayNum(b) - dayNum(a);
+// Tipps eines früheren Abends, die noch zu einem kommenden Spiel gehören: getippt, nichts entschieden, nicht von Hand
+// geschlossen, höchstens 3 Tage alt. Mit bekanntem Spiel nur, wenn es noch nicht angepfiffen ist (dayStartTs = Beginn des heutigen Abends).
+export function earlyTips(g, today, dayStartTs) {
+  if (!g || !(g.day < today) || !Object.keys(g.tips || {}).length || Object.keys(g.results || {}).length || g.locked) return false;
+  if (dayDiff(g.day, today) > LOOKAHEAD) return false;
+  return !(g.match && g.match.id && g.match.kickoff && g.match.kickoff < dayStartTs);
+}
+// Zwei Fassungen von verschiedenen Tagen: Gehören die Tipps der älteren zum Spiel der neueren? (Zusammenführen, js/sync.js)
+export function carriesOver(o, n) {
+  if (!o || !n || !(o.day < n.day) || dayDiff(o.day, n.day) > LOOKAHEAD) return false;
+  if (!Object.keys(o.tips || {}).length || Object.keys(o.results || {}).length || o.locked || Object.keys(n.results || {}).length) return false;
+  return !(o.match && o.match.id) || !!(n.match && n.match.id === o.match.id);
 }
 
 export function isLocked(g, now) {

@@ -923,3 +923,15 @@ body[data-tab="trip"] .toast { bottom: calc(166px + env(safe-area-inset-bottom, 
 .hist-meta { font-size: 13px; color: var(--chalk-3); }
 .hist li.is-log .hist-text { color: var(--chalk-2); }
 .hist .mini-btn { padding: 0 10px; }
+/* Nur eigene Eingaben (seit 1.17.0): Wer ein eigenes Handy hat, gibt dort selbst ein */
+.tipp-person.is-other .tipp-state { background: transparent; color: var(--chalk-3); border: 1px solid var(--chalk-4); padding: 0 12px; }
+.z-beer-row.is-other .mini-btn { opacity: 0.55; }
+/* Quiz in festen Runden (seit 1.17.0) */
+.z-solved { color: var(--gold); letter-spacing: 0.1em; text-transform: uppercase; font-size: 13px; margin: 0; }
+.z-net { color: var(--gold); }
+.z-row-2 { grid-template-columns: minmax(0, 1fr) auto; }
+.z-row-2 .num, .z-row-head.z-row-2 span:nth-child(2) { text-align: right; min-width: 72px; }
+/* Stammspieler zum Gast (seit 1.17.0) */
+.player.has-down { grid-template-columns: 14px minmax(0, 1fr) auto auto auto; gap: 8px; }
+.player-down { min-width: 52px; padding: 0 10px; }
+.player-down.is-armed { background: var(--gold); border-color: var(--gold); color: var(--night); }
